@@ -125,7 +125,12 @@ class BancoWin32 {
             n := this.Enviar(h, msg, w, item.Ptr, fin)
             if validar && !n
                 throw Error("lectura-control-fallida")
-            contenido := StrGet(buf, "UTF-16")
+            ; TCM_GETITEMW puede devolver texto mediante otro pszText o NULL.
+            ; Solo es admisible nuestro búfer: no leemos memoria ajena a él
+            ; ni damos por válido un texto vacío cuando se cambió el puntero.
+            if msg = 0x133C && NumGet(item, ptrOffset, "Ptr") != buf.Ptr
+                throw Error("pestana-puntero-no-soportado")
+            contenido := StrGet(buf, capacidad, "UTF-16")
             if StrLen(contenido) < capacidad - 1
                 return contenido
             if capacidad >= this.MaxText + 2

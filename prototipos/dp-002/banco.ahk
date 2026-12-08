@@ -81,8 +81,8 @@ Igual(valor, esperado, nombre) {
 
 Excepcion(nombre, funcion, codigo) {
     try funcion.Call()
-    catch as error {
-        Igual(error.Message, codigo, nombre)
+    catch as caught {
+        Igual(caught.Message, codigo, nombre)
         FileAppend("OK " nombre "`n", "*", "UTF-8-RAW")
         return
     }
@@ -156,8 +156,63 @@ ProbarTimeout() {
     }
 }
 
+; Control determinista de la respuesta al mensaje; no supone que el
+; control nativo reproduzca todas las alternativas en este entorno.
+class RespuestaPestanaSintetica extends BancoWin32 {
+    static Modo := ""
+    static Entrada := ""
+    static Alternativo := Buffer(128, 0)
+    static Llamadas := 0
+
+    static Enviar(h, msg, w, l, fin) {
+        this.Restante(fin)
+        if msg = 0x1304
+            return 1
+        if msg = 0x130B
+            return 0
+        Igual(msg, 0x133C, "mensaje-pestana")
+        this.Llamadas += 1
+        switch this.Modo {
+            case "sustituido": NumPut("Ptr", this.Alternativo.Ptr, l + 16)
+            case "nulo": NumPut("Ptr", 0, l + 16)
+            case "fuera": NumPut("Ptr", 1, l + 16)
+            case "fallido": return 0
+            default:
+                capacidad := NumGet(l + 24, "Int")
+                destino := NumGet(l + 16, "Ptr")
+                StrPut(SubStr(this.Entrada, 1, capacidad - 1), destino, capacidad, "UTF-16")
+        }
+        return 1
+    }
+}
+
+ProbarRespuestasPestana(u) {
+    s := RespuestaPestanaSintetica
+    StrPut("Texto alternativo " u, s.Alternativo, "UTF-16")
+    for modo in ["sustituido", "nulo", "fuera"] {
+        s.Modo := modo
+        s.Llamadas := 0
+        Excepcion("tcm-getitem-" modo, () => s.Pestanas(0, s.Reloj()+1000), "pestana-puntero-no-soportado")
+        Igual(s.Llamadas, 1, "sin-reintento-de-puntero")
+    }
+    s.Modo := "fallido"
+    Excepcion("tcm-getitem-fallido", () => s.Pestanas(0, s.Reloj()+1000), "lectura-control-fallida")
+    s.Modo := "original"
+    for entrada in ["", u, Repetir(u, 30)] {
+        s.Entrada := entrada
+        s.Llamadas := 0
+        tab := s.Pestanas(0, s.Reloj()+1000)
+        Igual(tab["nombres"][1], entrada, "tcm-getitem-original-integro")
+        Igual(tab["seleccion"], 1, "tcm-getitem-original-seleccion")
+        if StrLen(entrada) > 64 && s.Llamadas <= 1
+            throw Error("falta-crecimiento-del-buffer")
+    }
+    FileAppend("OK tcm-getitem búfer propio vacío, Unicode y largo`n", "*", "UTF-8-RAW")
+}
+
 Ejecutar(repeticiones) {
     DetectHiddenWindows(true)
+    ProbarRespuestasPestana("ñ 漢 Ω 😀")
     if !DllCall("Kernel32\LoadLibraryW", "Str", A_WinDir "\System32\riched20.dll", "Ptr")
         throw OSError()
     u := "á é ñ 漢字 Ω 😀 e" Chr(0x0301)

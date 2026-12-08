@@ -42,3 +42,11 @@ Dos ejecuciones completas de 100 lecturas y sus aserciones, ambas código 0, en 
 | 2 | 467 ms | 430 ms | 78.331.904 / 78.331.904 B | 78.589.952 B | 61 ms |
 
 Las mediciones de pared y CPU incluyen las lecturas repetidas y sus comprobaciones, no el arranque, la creación de la GUI ni el ensayo del hijo. Memoria medida con GetProcessMemoryInfo: conjunto de trabajo del proceso AHK y pico de su vida, no memoria exclusiva ni memoria de todo Wine. Código AHK: 16.346 B; ejecutable portátil: 1.096.704 B; stdout capturado: 406 B por ejecución. El prefijo Wine del laboratorio ocupó ~1,27 GB y no es una dependencia ni se distribuye. No se fija un umbral de rendimiento para el HP a partir de estas muestras. Queda por repetir el comando en un Windows x64 autorizado distinto del HP para contrastar resultados nativos.
+
+## Subsanación DP002-TEXT-01
+
+[Microsoft documenta](https://learn.microsoft.com/en-us/windows/win32/controls/tcm-getitem) que `TCM_GETITEMW` puede cambiar `pszText`, incluso a NULL, aunque el mensaje termine con éxito. Este banco lee únicamente el búfer propio, dentro de su capacidad. Si cambia el puntero o vuelve NULL, devuelve `pestana-puntero-no-soportado` sin desreferenciarlo. Un texto vacío en el búfer original sí es válido. No cambia la frontera de proceso/hilo.
+
+El propio banco inyecta respuestas sintéticas con búfer original (vacío, Unicode y largo), puntero sustituido con contenido no vacío, NULL, dirección no válida y resultado FALSE. Esos casos prueban el tratamiento de la respuesta en la ruta real de lectura; no afirman que el control nativo devuelva esas variantes bajo Wine. El fixture de los cuatro controles y las comprobaciones anteriores siguen intactos.
+
+Dos repeticiones de 100 lecturas con el binario AHK 2.0.33 x64 verificado, Wine 10.0 y Xvfb aislado: código 0, caso de 138.005 unidades UTF-16 íntegro, timeout del hijo sintético 61 ms, 473/477 ms de pared, 440/450 ms de CPU del proceso y picos de 78.778.368/78.663.680 B. El banco nuevo con el lector anterior falló justo en `tcm-getitem-sustituido`. Pendiente Windows x64 nativo en laboratorio distinto del HP.
