@@ -1,0 +1,62 @@
+#Requires AutoHotkey v2.0 64-bit
+#SingleInstance Off
+#Warn All, StdOut
+#Include ../nucleo/contrato.ahk
+#Include ../windows/identidad.ahk
+#Include ../windows/procesos.ahk
+#Include ../windows/uia.ahk
+#Include datos.ahk
+
+if A_Args.Length != 8
+    ExitApp(2)
+out := A_Args[1], inicio := QpcDP(), datos := 0
+preWorker := MedirDP()
+try {
+    modo := A_Args[2], n := Integer(A_Args[3]), fin := Integer(A_Args[8])
+    if n < 1 || n > 100 || !RegExMatch(A_Args[7], "^DP-003-\{[0-9A-Fa-f-]{36}\}$")
+        throw LecturaError("entrada-invalida")
+    destino := Map("pid", Integer(A_Args[4]), "hilo", Integer(A_Args[5]), "creacion", Integer(A_Args[6]), "titulo", A_Args[7])
+    if modo = "bloqueo" {
+        ; No supone una llamada COM real colgada. Verifica el supervisor con
+        ; una espera deliberadamente no cooperativa, sin leer otra aplicación.
+        FileAppend("entrado", out ".entrado", "UTF-8-RAW")
+        DllCall("Kernel32\Sleep", "UInt", 10000)
+        throw LecturaError("trabajador-no-interrumpido")
+    }
+    selectores := SelectoresDP()
+    if modo = "sin-patron"
+        selectores["texto"] := "Button"
+    largo := MuestraDP()
+    backend := LectorUiaDP(), pre := MedirDP(), inicioLectura := QpcDP()
+    loop n {
+        if RelojDP() >= fin
+            throw LecturaError("tiempo-agotado")
+        datos := ContratoLectura.Leer(backend, destino, selectores)
+        if modo != "normal"
+            throw LecturaError("negativo-devolvio-exito")
+        GoldDP(datos, largo)
+    }
+    lectura := QpcDP() - inicioLectura, post := MedirDP()
+    resultado := Map("estado", "ok", "modo", modo, "iteraciones", n, "inicio_interno_ms", inicioLectura-inicio,
+        "lectura_pared_ms", lectura, "lectura_cpu_ms", post[1]-pre[1], "residente_antes", pre[2],
+        "residente_despues", post[2], "pico_residente", post[3], "longitud_utf16", StrLen(datos["datos"]["texto"]),
+        "capacidades", datos["capacidades"])
+    rc := 0
+} catch LecturaError as e {
+    resultado := Map("estado", "error", "codigo", e.Message, "detalle", String(e.Extra),
+        "trabajador_pared_ms", QpcDP()-inicio)
+    rc := 1
+} catch as e {
+    resultado := Map("estado", "error", "codigo", "error-trabajador", "detalle", e.Message
+        " linea=" e.Line " extra=" String(e.Extra), "trabajador_pared_ms", QpcDP()-inicio)
+    rc := 2
+}
+postWorker := MedirDP()
+resultado["trabajador_cpu_ms"] := postWorker[1]-preWorker[1]
+resultado["trabajador_rss_antes"] := preWorker[2]
+resultado["trabajador_rss_despues"] := postWorker[2]
+resultado["trabajador_rss_pico"] := postWorker[3]
+FileAppend(JsonDP(resultado) "`n", out, "UTF-8-RAW")
+if rc
+    FileAppend(resultado["codigo"], out ".codigo", "UTF-8-RAW")
+ExitApp(rc)

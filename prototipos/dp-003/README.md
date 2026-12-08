@@ -1,0 +1,54 @@
+# Autooperador · DP-003 · Banco sintético de lectura entre procesos
+
+Prototipo de [#4](https://github.com/CarlosUrda/autoperador/issues/4). No abre aplicaciones reales, no automatiza acciones ni se instala en el HP. Parte de `063c299bb1b0967426642667a1e68296be5712b3`, que integra DP-002. No cambia DP-002 ni incorpora la rama documental #1.
+
+## Windows x64: una línea desde PowerShell
+
+En una sesión gráfica interactiva no elevada y en un Windows de pruebas autorizado distinto del HP, utilizar [AutoHotkey v2.0.33 x64 portátil](https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.33) o una versión v2 x64 verificada. No se necesitan bibliotecas externas. Desde la raíz de la copia revisada, ajustar la ruta del intérprete:
+
+```powershell
+$ahk='C:\ruta\AutoHotkey64.exe'; $script=(Resolve-Path '.\prototipos\dp-003\banco\ejecutar.ahk').Path; $modo='integral'; $logs=Join-Path ([System.IO.Path]::GetTempPath()) ('auto-dp003-logs-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $logs -ErrorAction Stop | Out-Null; $o=Join-Path $logs 'stdout.ndjson'; $e=Join-Path $logs 'stderr.ndjson'; $p=Start-Process -FilePath $ahk -ArgumentList @('/ErrorStdOut', ('"{0}"' -f $script), $modo) -RedirectStandardOutput $o -RedirectStandardError $e -Wait -PassThru -ErrorAction Stop; Get-Content -LiteralPath $o -Encoding UTF8; Get-Content -LiteralPath $e -Encoding UTF8; "Registros: $logs"; if ($p.ExitCode -ne 0) { throw "DP-003: código $($p.ExitCode)" }; $fin=Get-Content -LiteralPath $o -Encoding UTF8 | Select-Object -Last 1 | ConvertFrom-Json; if ($fin.estado -ne 'ok' -or $fin.prueba -ne $modo) { throw 'Falta el marcador final del modo solicitado' }
+```
+
+- **integral**: contrato, identidad incorrecta, destino ambiguo, ventana cerrada, proceso terminado, timeout, 100 lecturas completas, control ausente y patrón no disponible. Código 0 solo si pasa todo; 1 si hay fallo o el proveedor no lo permite. Los errores esperados aparecen como mensaje de trabajador seguido de una confirmación `estado: ok` con `escenario`. Esas líneas no son lecturas completas.
+- **contrato**: ejecutar solo los controles modelados (cambiar `$modo`). No usa el proveedor UIA.
+- **sonda**: ejecutar contrato y guardas Win32, y diagnosticar una lectura UIA. En este modo el marcador final solo acredita que la sonda produjo una respuesta, no que la lectura fuese favorable.
+
+Medidas: el supervisor separa el arranque del fixture y el tiempo total de su lector; el trabajador separa su preparación de la lectura + aserciones y registra CPU, conjunto de trabajo y pico. Los errores que devuelven respuesta también dejan pared/CPU/memoria; el ensayo de trabajador bloqueado solo mide pared y confirma terminación. Las 100 iteraciones usan un trabajador y una ventana, sin reiniciar por iteración; el presupuesto total de lectura/arranque del trabajador es 30 s. No usar estos datos como límite de producción ni compararlos causalmente con el perfil nativo de DP-002.
+
+## Módulos y contrato candidato
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| `nucleo/contrato.ahk` | Validar identidad/selección y tamaños; errores explícitos y serialización NDJSON de la evidencia. No importa Win32 ni el fixture. |
+| `windows/identidad.ahk` | Comprobar PID y fecha de creación con HANDLE de consulta/sincronización, enumerar solo ventanas del hilo acreditado, cotejar título exacto y HWND. |
+| `windows/uia.ahk` | Enlazar `IUIAutomation` con el HWND verificado; lectura por propiedades y patrones; vuelve a verificar proceso/ventana al concluir. |
+| `windows/procesos.ahk` | Lanzamiento de hijos, vigilancia, reloj y mediciones. Puede reutilizarse sin el fixture. |
+| `banco/` | Datos y expectativas sintéticas, aplicación anfitriona, lector trabajador y supervisor. No es un adaptador de aplicaciones reales ni parte del contrato de biblioteca. |
+
+Entrada pública candidata: `ContratoLectura.Leer(backend, destino, selectores)`. `destino` lleva PID, identificador del hilo GUI, marca de creación y título exacto. Los selectores son cuatro clases únicas agrupadas como árbol, tabla, pestañas y texto; el backend UIA los coteja con `CurrentClassName` en la vista de controles del HWND acreditado. El resultado v1 devuelve identidad, backend, capacidades realmente usadas y datos. Un error lanza `LecturaError` con código y detalle y no devuelve una lectura parcial. El contrato es provisional: la estabilidad del modelo de selector, el comportamiento de otros proveedores y la semántica de instantánea necesitan validación nativa antes de extraerlo.
+
+| Clase del fixture | Patrón / criterio | Resultado |
+| --- | --- | --- |
+| `SysTreeView32` | `Tree` / `TreeItem`, ControlView, Name y ExpandCollapse | Preorden, texto, padre y profundidad. Una rama colapsada o parcialmente expandida se rechaza; no se abre desde el lector. |
+| `SysListView32` en detalles | Grid en contenedor, Value en celdas, PID comprobado | Matriz ordenada y dimensiones, valor vacío distinguido de patrón ausente. |
+| `SysTabControl32` | Tab / TabItem, Name y SelectionItem | Títulos en el orden de ControlView y selección 1-based (0 si ninguna); rechaza selecciones múltiples. |
+| `RichEdit20W` | Text / DocumentRange | Cadena UTF-16 íntegra dentro del límite. El banco coteja literal salvo equivalencia de fin de línea del proveedor; no normaliza acentos ni caracteres combinantes. |
+
+No hay compatibilidad prometida con proveedores que no expongan esos patrones, listas virtuales, escritorios seguros, ventanas de otras sesiones o niveles de integridad, UIA personalizada o clientes x86. No se ejecutan desplazamiento, expansión, selección, invocación o escritura. Se rechazan elementos con PID distinto o no demostrable. La lectura multipropiedad no es una instantánea transaccional: una modificación a mitad de lectura puede no ser detectable; el fixture es estable y se comprueba por igualdad completa. Se limitan recorrido, profundidad, dimensiones, unidades de texto y tiempo; un programa que suministre un proveedor defectuoso todavía puede bloquear COM, por lo que la defensa de tiempo permanece fuera de ese proceso.
+
+## Identidad, aislamiento y recuperación
+
+El lector y el fixture son distintos procesos; un tercer proceso liviano supervisa el presupuesto. El supervisor inicia ambos por rutas fijas del banco con `CreateProcessW`, registra los identificadores y la creación desde el HANDLE del proceso devuelto, y crea un directorio temporal de resultado con nombre único. Cada hijo nace suspendido, se adjunta a un Job no heredable con `KILL_ON_JOB_CLOSE` y solo entonces se ejecuta. Si el host impide asignarlo a un Job, no se continúa. Vencimiento: se termina únicamente el HANDLE del hijo propio y se espera el cierre; no se mata por nombre ni por PID reutilizable. Se limpia también el fixture y su directorio. Un cierre abrupto del supervisor queda cubierto para los procesos por el Job, no garantiza el borrado del directorio temporal.
+
+El trabajador no tiene GUI de usuario, no instala manejadores UIA ni automatiza su propio hilo. AutoHotkey mantiene infraestructura interna y no se presume que este trabajador ejecute en un apartamento MTA sin ventanas; se documenta como una desviación conservadora de la [recomendación de hilos UIA](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading). Las llamadas se hacen a un fixture de otro proceso y los bloqueos se aíslan; antes de una extracción productiva debe validarse nativamente y considerar un cliente MTA dedicado si el modelo de hilos resulta insuficiente. El modo `bloqueo` usa una espera no cooperativa conocida, **no** afirma que se haya colgado un proveedor real. El ejecutable de trabajo es una entrada interna, no una API para entregar argumentos de otro origen. El cliente no abre memoria remota: solo consulta identidad; no se introducen hooks, inyección, escritura remota ni elevación.
+
+## Alternativas y extracción futura
+
+- **AutoHotkey v2 + UIA COM documentada:** reutiliza el intérprete y el montaje Win32 de DP-002, introduce cero dependencias, sin servidor residente ni carga de código dentro del destino. Los slots GUID/vtable requieren revisión técnica y la cobertura depende del proveedor.
+- **Win32 directo:** aporta PID, raíz y título. Los mensajes de controles comunes con punteros usados por DP-002 se quedan dentro de su proceso; [SendMessageTimeoutW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw) no aporta marshalling general para mensajes a partir de WM_USER. No es un sustituto general de UIA ni se introduce un lector Win32 adicional.
+- **Cliente .NET/C++ o biblioteca externa:** un cliente con tipos del SDK y MTA dedica menos esfuerzo a los slots y puede mejorar cacheado de UIA, a cambio de un ciclo de herramientas, distribución o dependencias por evaluar con mediciones nativas. No se incorpora ahora.
+
+Futura extracción autorizada: conservar `nucleo → nada del banco`, `windows → nucleo` y `banco → nucleo + windows`. Congelar versión y errores del contrato solo tras reproducir las 100 lecturas y negativos en Windows x64, verificar características de al menos dos proveedores sintéticos y evaluar cierre/recursos con el producto. Mantener adaptadores, fixtures y evidencias fuera de la biblioteca pública según su finalidad. No se crea repositorio WindowsApplicationAPI en este encargo.
+
+Referencias: [guía del cliente UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-clientportal), [patrones de control](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-controlpatternsoverview) y [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).

@@ -1,0 +1,154 @@
+#Requires AutoHotkey v2.0 64-bit
+#SingleInstance Off
+#Warn All, StdOut
+#Include ../nucleo/contrato.ahk
+#Include ../windows/identidad.ahk
+#Include ../windows/procesos.ahk
+#Include datos.ahk
+
+try {
+    modo := A_Args.Length ? A_Args[1] : "integral"
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda]")
+    PruebasModeloDP()
+    if modo != "contrato" {
+        ; Guardas independientes de la disponibilidad de UIA.
+        EscenarioDP("incorrecta", "identidad-incorrecta")
+        EscenarioDP("ambigua", "destino-ambiguo")
+        EscenarioDP("cerrada", "ventana-ausente")
+        EscenarioDP("proceso-cerrado", "destino-cerrado")
+        EscenarioDP("bloqueo", "tiempo-agotado")
+        if modo = "sonda" {
+            EscenarioDP("normal", "", true)
+        } else {
+            ; Todos los escenarios se intentan incluso si el host no expone UIA.
+            fallos := 0
+            for caso in [["normal", ""], ["ausente", "control-ausente"], ["sin-patron", "patron-no-disponible"]] {
+                try EscenarioDP(caso[1], caso[2])
+                catch as e {
+                    fallos += 1
+                    FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", caso[1],
+                        "codigo", e.Message, "detalle", String(e.Extra))) "`n", "**", "UTF-8-RAW")
+                }
+            }
+            if fallos
+                throw LecturaError("suite-integral-no-superada", fallos)
+        }
+    }
+    FileAppend(JsonDP(Map("estado", "ok", "prueba", modo, "ahk", A_AhkVersion)) "`n", "*", "UTF-8-RAW")
+    ExitApp(0)
+} catch as e {
+    FileAppend(JsonDP(Map("estado", "error", "codigo", e.Message, "detalle", String(e.Extra),
+        "linea", e.Line)) "`n", "**", "UTF-8-RAW")
+    ExitApp(1)
+}
+
+class BackendModeloDP {
+    Leer(destino, selectores) => Map("estado", "modelo", "pid", destino["pid"])
+}
+
+EsperarErrorDP(codigo, fn) {
+    try fn.Call()
+    catch LecturaError as excepcion {
+        AfirmarDP(excepcion.Message == codigo, "esperado:" codigo ";recibido:" excepcion.Message)
+        return
+    }
+    throw LecturaError("faltaba-error", codigo)
+}
+
+PruebasModeloDP() {
+    d := Map("pid", 1, "hilo", 2, "creacion", 3, "titulo", "sintetico")
+    m := BackendModeloDP()
+    AfirmarDP(ContratoLectura.Leer(m, d, SelectoresDP())["pid"] = 1, "modelo-retorno")
+    EsperarErrorDP("identidad-invalida", () => ContratoLectura.Leer(m, Map(), SelectoresDP()))
+    malo := SelectoresDP()
+    malo["arbol"] := malo["tabla"]
+    EsperarErrorDP("selectores-invalidos", () => ContratoLectura.Leer(m, d, malo))
+    EsperarErrorDP("control-ausente", () => ContratoLectura.ExigirUna([], "x"))
+    EsperarErrorDP("control-ambiguo", () => ContratoLectura.ExigirUna([1, 2], "x"))
+    AfirmarDP(ContratoLectura.ExigirUna([7], "x") = 7, "control-unico")
+    EsperarErrorDP("limite-texto", () => ContratoLectura.ValidarTexto(StrReplace(Format("{:262145}", ""), " ", "x")))
+    AfirmarDP(JsonDP(Map("a", "a" Chr(10) "😀")) == '{"a":"a\u000A😀"}', "json-unicode")
+    AfirmarDP(JsonDP('a"\z') == '"a\"\\z"', "json-escape")
+    EsperarErrorDP("patron-no-disponible", () => ContratoLectura.ComprobarPatron(-2147220988, 0, 10014))
+    EsperarErrorDP("patron-no-disponible", () => ContratoLectura.ComprobarPatron(0, 0, 10014))
+    EsperarErrorDP("proveedor-uia", () => ContratoLectura.ComprobarPatron(-2147467263, 0, 10014))
+    u := UnicodeDP(), largo := MuestraDP()
+    gold := Map("datos", Map("arbol", [
+        Map("padre", 0, "nivel", 0, "texto", "Raíz " u),
+        Map("padre", 1, "nivel", 1, "texto", "Hijo " u),
+        Map("padre", 0, "nivel", 0, "texto", "Otra " u)],
+        "tabla", Map("columnas", 2, "filas", [["Fila " u, u], ["", "Final " u]]),
+        "pestanas", Map("nombres", ["Resumen " u, "Detalle " u], "seleccion", 2),
+        "texto", StrReplace(largo, "`r`n", "`r")))
+    GoldDP(gold, largo)
+    gold["datos"]["texto"] := SubStr(largo, 1, -3)
+    EsperarErrorDP("asercion", () => GoldDP(gold, largo))
+    gold["datos"]["texto"] := largo
+    gold["datos"]["pestanas"]["seleccion"] := 1
+    EsperarErrorDP("asercion", () => GoldDP(gold, largo))
+    gold["datos"]["pestanas"]["seleccion"] := 2
+    gold["datos"]["tabla"]["filas"][2][1] := "no-vacia"
+    EsperarErrorDP("asercion", () => GoldDP(gold, largo))
+    FileAppend('{"estado":"ok","prueba":"contrato-modelado","controles":16}' "`n", "*", "UTF-8-RAW")
+}
+
+EscenarioDP(modo, esperado, sonda := false) {
+    dir := CarpetaDP()
+    titulo := "DP-003-" SubStr(dir, InStr(dir, "{"))
+    fixture := 0, worker := 0, listo := dir "\fixture.ready", out := dir "\respuesta.json"
+    try {
+        t := QpcDP()
+        fixture := HijoDP(A_ScriptDir "\fixture.ahk", titulo, modo, listo)
+        if modo = "proceso-cerrado" {
+            if !fixture.Espera(4000) || fixture.Resultado()
+                throw LecturaError("fixture-no-cerro")
+        } else {
+            d := RelojDP()+4000
+            while !FileExist(listo) {
+                if fixture.Espera(10)
+                    throw LecturaError("fixture-fallo", FileExist(listo ".error") ? FileRead(listo ".error", "UTF-8") : fixture.Resultado())
+                if RelojDP() >= d
+                    throw LecturaError("fixture-no-listo")
+            }
+        }
+        inicio := QpcDP(), demoraFixture := inicio-t
+        presupuesto := modo = "bloqueo" ? 1700 : 30000
+        limite := RelojDP()+presupuesto
+        worker := HijoDP(A_ScriptDir "\trabajador.ahk", out, modo, modo = "normal" && !sonda ? 100 : 1,
+            fixture.pid, fixture.hilo, fixture.creacion + (modo = "incorrecta" ? 1 : 0), titulo, limite)
+        if !worker.Espera(Max(0, limite-RelojDP())) || RelojDP() >= limite {
+            tiempo := QpcDP()-inicio
+            worker.Detener()
+            if modo != "bloqueo" || esperado != "tiempo-agotado" || !FileExist(out ".entrado")
+                throw LecturaError("tiempo-agotado", "sin-respuesta-confirmada")
+            AfirmarDP(worker.Resultado() = 124, "estado-trabajador-terminado")
+            FileAppend(JsonDP(Map("estado", "ok", "escenario", modo, "codigo", esperado,
+                "trabajador_pared_ms", tiempo, "limpieza_confirmada", 1)) "`n", "*", "UTF-8-RAW")
+            return
+        }
+        if !FileExist(out) || FileGetSize(out) > 16384
+            throw LecturaError("respuesta-ausente-o-invalida", worker.Resultado())
+        cadena := RTrim(FileRead(out, "UTF-8"), "`r`n")
+        FileAppend(cadena "`n", "*", "UTF-8-RAW")
+        if sonda
+            return
+        rc := worker.Resultado()
+        if esperado {
+            if rc != 1 || !FileExist(out ".codigo") || FileRead(out ".codigo", "UTF-8") != esperado
+                throw LecturaError("negativo-no-acreditado", esperado ", rc=" rc)
+        } else if rc
+            throw LecturaError("lectura-no-acreditada", rc)
+        FileAppend(JsonDP(Map("estado", "ok", "escenario", modo, "fixture_arranque_ms", demoraFixture,
+            "trabajador_total_ms", QpcDP()-inicio, "bytes_respuesta", FileGetSize(out))) "`n", "*", "UTF-8-RAW")
+    } finally {
+        try {
+            if worker
+                worker.Detener()
+        } finally {
+            if fixture
+                fixture.Detener()
+            DirDelete(dir, true)
+        }
+    }
+}

@@ -1,0 +1,243 @@
+#Requires AutoHotkey v2.0 64-bit
+
+; Interfaces documentadas IUIAutomation*. Índices incluyen los tres slots
+; de IUnknown. Ningún mensaje WM_USER ni puntero cruza una frontera de procesos.
+class LectorUiaDP {
+    static IID := Map(
+        10002, "{a94cd8b1-0844-4cd6-9d2d-640537ab39e9}", ; Value
+        10005, "{619be086-1f4e-4ee4-bafa-210128738730}", ; ExpandCollapse
+        10006, "{414c3cdc-856b-4f5b-8538-3131c6302550}", ; Grid
+        10010, "{a8efa66a-0fda-421a-9194-38021f3578ea}", ; SelectionItem
+        10014, "{32eba289-3583-42c9-9c59-3b6d9a1e9b6a}") ; Text
+
+    DesdeHwnd(hwnd) {
+        try {
+            if !this.HasOwnProp("uia")
+                this.uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+            raiz := ComValue(13, 0)
+            ComCall(6, this.uia, "Ptr", hwnd, "Ptr*", raiz)
+            if !raiz.Ptr
+                throw LecturaError("uia-sin-raiz")
+            return raiz
+        } catch OSError as e {
+            throw LecturaError("uia-no-disponible", Format("{:08X}", e.Number & 0xFFFFFFFF))
+        }
+    }
+
+    Leer(destino, selectores) {
+        ident := IdentidadDP(destino)
+        hwnd := ident.Resolver()
+        this.pid := destino["pid"]
+        this.total := 0
+        raiz := this.DesdeHwnd(hwnd)
+        fase := "pid-raiz"
+        try {
+            this.VerificarPid(raiz)
+            fase := "ControlViewWalker"
+            this.walker := ComValue(13, 0)
+            ComCall(14, this.uia, "Ptr*", this.walker) ; ControlViewWalker
+            if !this.walker.Ptr
+                throw LecturaError("uia-sin-visor")
+            fase := "buscar-controles"
+            todos := this.Buscar(raiz, selectores)
+            fase := "leer-texto"
+            texto := this.Texto(todos["texto"])
+            fase := "leer-arbol"
+            arbol := this.Arbol(todos["arbol"])
+            fase := "leer-tabla"
+            tabla := this.Tabla(todos["tabla"])
+            fase := "leer-pestanas"
+            pestanas := this.Pestanas(todos["pestanas"])
+        } catch OSError as e {
+            ident.Comprobar(hwnd)
+            if (e.Number & 0xFFFFFFFF) = 0x80040201
+                throw LecturaError("elemento-no-disponible", "UIA_E_ELEMENTNOTAVAILABLE")
+            throw LecturaError("proveedor-uia", fase ":" Format("{:08X}", e.Number & 0xFFFFFFFF))
+        }
+        ident.Comprobar(hwnd)
+        if ident.Resolver() != hwnd
+            throw LecturaError("ventana-cambiada")
+        return Map("version", ContratoLectura.Version, "backend", "uia", "destino", destino,
+            "capacidades", Map("arbol", "ControlView/Name/ExpandCollapse", "tabla", "Grid/Value",
+                "pestanas", "ControlView/SelectionItem", "texto", "Text/DocumentRange"),
+            "datos", Map("arbol", arbol, "tabla", tabla, "pestanas", pestanas, "texto", texto))
+    }
+
+    VerificarPid(el) {
+        pid := 0
+        hr := ComCall(20, el, "Int*", &pid, "Int") ; CurrentProcessId
+        if (hr & 0xFFFFFFFF) = 0x80004001 {
+            ; Vía alternativa también documentada: la misma propiedad, sin
+            ; valor por defecto. Nunca se relaja el cotejo de identidad.
+            v := Buffer(24, 0)
+            try {
+                alternativo := ComCall(11, el, "Int", 30002, "Int", 1, "Ptr", v.Ptr, "Int")
+                if alternativo < 0
+                    throw LecturaError("proveedor-pid-no-disponible",
+                        "CurrentProcessId=80004001; GetCurrentPropertyValueEx=" Format("{:08X}", alternativo & 0xFFFFFFFF))
+                if NumGet(v, 0, "UShort") != 3 ; VT_I4
+                    throw LecturaError("proveedor-pid-no-disponible")
+                pid := NumGet(v, 8, "Int")
+            } finally DllCall("OleAut32\VariantClear", "Ptr", v.Ptr, "HRESULT")
+        } else if hr < 0 {
+            throw LecturaError("proveedor-pid-no-disponible", Format("{:08X}", hr & 0xFFFFFFFF))
+        }
+        if pid != this.pid
+            throw LecturaError("proveedor-destino-distinto")
+    }
+
+    Entero(el, slot) {
+        n := 0
+        ComCall(slot, el, "Int*", &n)
+        return n
+    }
+
+    Cadena(el, slot, args*) {
+        bstr := 0
+        args.Push("Ptr*", &bstr)
+        try {
+            args.Push("Int")
+            hr := ComCall(slot, el, args*)
+            if hr < 0
+                throw LecturaError("proveedor-cadena-no-disponible", Format("slot={};hr={:08X}", slot, hr & 0xFFFFFFFF))
+            if !bstr
+                return ""
+            n := DllCall("OleAut32\SysStringLen", "Ptr", bstr, "UInt")
+            if n > ContratoLectura.MaxTexto
+                throw LecturaError("limite-texto")
+            s := n ? StrGet(bstr, n, "UTF-16") : ""
+            if StrLen(s) != n
+                throw LecturaError("texto-nul-no-admitido")
+            this.total += n
+            if this.total > ContratoLectura.MaxTextoTotal
+                throw LecturaError("limite-texto-total")
+            return s
+        } finally {
+            if bstr
+                DllCall("OleAut32\SysFreeString", "Ptr", bstr)
+        }
+    }
+
+    Hijos(el) {
+        primero := ComValue(13, 0)
+        ComCall(4, this.walker, "Ptr", el, "Ptr*", primero)
+        hijos := []
+        while primero.Ptr {
+            this.VerificarPid(primero)
+            hijos.Push(primero)
+            if hijos.Length > ContratoLectura.MaxElementos
+                throw LecturaError("limite-elementos")
+            siguiente := ComValue(13, 0)
+            ComCall(6, this.walker, "Ptr", primero, "Ptr*", siguiente)
+            primero := siguiente
+        }
+        return hijos
+    }
+
+    Buscar(raiz, selectores) {
+        encontrados := Map()
+        for k, clase in selectores
+            encontrados[k] := []
+        pendientes := [raiz], n := 0
+        while pendientes.Length {
+            el := pendientes.Pop()
+            n += 1
+            if n > ContratoLectura.MaxControles
+                throw LecturaError("limite-controles")
+            clase := this.Cadena(el, 30) ; CurrentClassName
+            for k, candidato in selectores
+                if StrCompare(clase, candidato, true) = 0
+                    encontrados[k].Push(el)
+            for hijo in this.Hijos(el)
+                pendientes.Push(hijo)
+        }
+        for k, candidato in selectores
+            encontrados[k] := ContratoLectura.ExigirUna(encontrados[k], candidato)
+        return encontrados
+    }
+
+    Patron(el, tipo) {
+        guid := Buffer(16)
+        DllCall("Ole32\CLSIDFromString", "Str", LectorUiaDP.IID[tipo], "Ptr", guid, "HRESULT")
+        p := ComValue(13, 0)
+        hr := ComCall(14, el, "Int", tipo, "Ptr", guid.Ptr, "Ptr*", p, "Int")
+        ContratoLectura.ComprobarPatron(hr, p.Ptr, tipo)
+        return p
+    }
+
+    Arbol(el) {
+        if this.Entero(el, 21) != 50023
+            throw LecturaError("tipo-uia-incompatible", "Tree")
+        filas := []
+        this.Rama(el, 0, 0, filas)
+        return filas
+    }
+
+    Rama(el, padre, nivel, filas) {
+        if nivel > 64
+            throw LecturaError("limite-profundidad")
+        for hijo in this.Hijos(el) {
+            if this.Entero(hijo, 21) != 50024 ; TreeItem
+                continue
+            estado := this.Entero(this.Patron(hijo, 10005), 5)
+            if estado != 1 && estado != 3 ; Expanded | LeafNode
+                throw LecturaError("rama-no-accesible", estado)
+            filas.Push(Map("padre", padre, "nivel", nivel, "texto", this.Cadena(hijo, 23)))
+            if filas.Length > ContratoLectura.MaxElementos
+                throw LecturaError("limite-elementos")
+            this.Rama(hijo, filas.Length, nivel+1, filas)
+        }
+    }
+
+    Tabla(el) {
+        m := this.Patron(el, 10006)
+        nr := this.Entero(m, 4), nc := this.Entero(m, 5)
+        if nr < 0 || nc < 1 || nr > ContratoLectura.MaxElementos || nc > 64 || nr*nc > ContratoLectura.MaxElementos
+            throw LecturaError("limite-tabla")
+        filas := []
+        loop nr {
+            i := A_Index - 1
+            fila := []
+            loop nc {
+                celda := ComValue(13, 0)
+                ComCall(3, m, "Int", i, "Int", A_Index-1, "Ptr*", celda)
+                if !celda.Ptr
+                    throw LecturaError("celda-no-disponible")
+                this.VerificarPid(celda)
+                fila.Push(this.Cadena(this.Patron(celda, 10002), 4))
+            }
+            filas.Push(fila)
+        }
+        if nr != this.Entero(m, 4) || nc != this.Entero(m, 5)
+            throw LecturaError("tabla-cambiada")
+        return Map("columnas", nc, "filas", filas)
+    }
+
+    Pestanas(el) {
+        if this.Entero(el, 21) != 50018
+            throw LecturaError("tipo-uia-incompatible", "Tab")
+        nombres := [], seleccion := 0
+        for hijo in this.Hijos(el) {
+            if this.Entero(hijo, 21) != 50019
+                continue
+            nombres.Push(this.Cadena(hijo, 23))
+            if this.Entero(this.Patron(hijo, 10010), 6) {
+                if seleccion
+                    throw LecturaError("seleccion-inconsistente")
+                seleccion := nombres.Length
+            }
+        }
+        return Map("nombres", nombres, "seleccion", seleccion)
+    }
+
+    Texto(el) {
+        p := this.Patron(el, 10014)
+        rango := ComValue(13, 0)
+        ComCall(7, p, "Ptr*", rango)
+        if !rango.Ptr
+            throw LecturaError("texto-no-disponible")
+        ; GetText solicita un carácter adicional para detectar el límite;
+        ; la longitud se valida en UTF-16 antes de entregar resultado.
+        return this.Cadena(rango, 12, "Int", ContratoLectura.MaxTexto+1)
+    }
+}
