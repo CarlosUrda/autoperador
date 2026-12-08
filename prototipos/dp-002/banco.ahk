@@ -1,6 +1,7 @@
 #Requires AutoHotkey v2.0 64-bit
 #SingleInstance Off
 #Include lector.ahk
+#Include salida.ahk
 
 if A_Args.Length && A_Args[1] = "--hijo" {
     if A_Args.Length != 2 || !RegExMatch(A_Args[2], "^DP-002-hijo-[0-9]+-[0-9]+$")
@@ -21,8 +22,7 @@ try {
     Ejecutar(repeticiones)
     ExitApp(0)
 } catch as err {
-    FileAppend("FALLO: " err.Message " (" err.What ":" err.Line ")=" err.Extra "`n", "**", "UTF-8-RAW")
-    ExitApp(1)
+    FalloBanco(err)
 }
 
 EsperaSintetica(*) {
