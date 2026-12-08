@@ -10,9 +10,9 @@ Este documento consolida la definición conceptual del proyecto. No acredita imp
 - Servidor central disponible permanentemente, con arranque como servicio sin inicio de sesión interactivo. Las funciones gráficas requieren un contexto gráfico autorizado y operativo; su ejecución desatendida está pendiente de validación.
 - Una única IA local actúa como cerebro de decisión: recibe acontecimientos, interpreta el contexto y determina qué actuación corresponde según los procedimientos vigentes. Los monitorizadores y ejecutores no requieren otras IA.
 - Arquitectura orientada a eventos, modular, extensible, con contratos estables entre componentes y adaptadores intercambiables.
-- Pocos usuarios simultáneos; evitar complejidad distribuida innecesaria.
+- Dimensionamiento inicial del producto: aproximadamente diez cuentas individuales y uno a tres operadores simultáneos. Evitar complejidad distribuida innecesaria; dimensionar el consumo de la IA y el resto de procesos después de medir el hardware.
 - API común, documentada y versionada; los clientes no duplican reglas de negocio ni acceden directamente a la persistencia. Prever interfaz web, TUI interactiva y CLI de automatización.
-- Separar desarrollo y pruebas del entorno de ejecución real. La operación no dependerá de ChatGPT, agentes externos de desarrollo ni servicios de IA remotos.
+- Separar desarrollo y pruebas del entorno de ejecución real. No instalar ChatGPT ni agentes externos de desarrollo en el servidor operativo. La IA de decisión será local. Distribuir únicamente código y artefactos autorizados y auditados mediante control de versiones; no transferir secretos, capturas sensibles, datos ni configuraciones operativas al entorno de desarrollo.
 - Inicio incremental por una tarea de revisión de resultados de copias de seguridad y registro en hoja de cálculo. No construir toda la plataforma antes de validar esa primera capacidad.
 
 ## 2. Arquitectura lógica
@@ -48,12 +48,25 @@ Los monitorizadores observan acontecimientos de sistemas externos, del propio Au
 
 Un mismo contrato funcional puede disponer de implementaciones alternativas mediante interfaz de escritorio, interfaz web, API autorizada o archivos. Una API habilitada posteriormente podrá sustituir una implementación gráfica sin cambiar la semántica de la orden. No acceder a interfaces no autorizadas ni eludir controles. La disponibilidad de cada integración y sus permisos efectivos se verifican en el entorno autorizado.
 
+### 3.1. Inventario funcional de integraciones previstas
+
+| Capacidad | Mecanismo inicial de referencia | Alternativa o límite |
+|---|---|---|
+| Copias de seguridad | Aplicación de escritorio; automatización de controles | No depender de una API o comandos remotos no disponibles. |
+| Monitorización de alertas | Web autenticada | Adaptador API solo si se habilita y autoriza. |
+| Gestión de incidencias | API HTTP con identidad y permisos del operador cuando esté disponible | Equivalencia funcional con acciones ordinarias permitidas al usuario. |
+| Correo electrónico | Cliente de correo y adaptador autorizado | Método concreto pendiente. |
+| Hojas de cálculo y archivos | Acceso autorizado al sistema de archivos local o compartido | Concurrencia, bloqueo de archivos y preservación de formato por validar. |
+| Otros sistemas de supervisión y procedimientos de reinicio | Adaptadores futuros | Fuera de la primera entrega; autorización y controles específicos. |
+
+Esta tabla define capacidades y restricciones de diseño genéricas, no inventaría accesos efectivos de una organización. Un cambio de mecanismo (web a API, por ejemplo) no modifica los contratos consumidos por el cerebro.
+
 ## 4. Usuarios, turnos y supervisión
 
 - Identidad individual de cada operador, autenticación, inicio y fin de turno, asignación de actuaciones y relevo.
 - Cada actuación se atribuye al operador responsable y se ejecuta con la identidad y los permisos autorizados para el sistema de destino. Si el destino usa una cuenta compartida, distinguir la identidad externa de la identidad individual registrada internamente.
 - La ejecución inicial de operaciones que modifican sistemas debe estar supervisada: presentar actuación y parámetros al operador, permitir su autorización, corrección o rechazo; no ejecutar sin autorización válida.
-- Evolución progresiva por actuación o procedimiento hacia automatización previamente autorizada, sin convertir la fiabilidad observada en permiso implícito. Mantener posibilidad de suspender y volver a supervisión.
+- Tres modos funcionales: observación sin actuación, ejecución supervisada con permiso individual (modo inicial de modificación) y ejecución automática previamente autorizada. Evolución progresiva por actuación o procedimiento, sin convertir la fiabilidad observada en permiso implícito. Mantener posibilidad de suspender y volver a supervisión. El operador puede solicitar la automatización cuando esté permitida por la política administrativa; no equivale a elevación de privilegios. Si una propuesta se modifica, la autorización debe corresponder a sus parámetros efectivos.
 - Si no hay responsable autorizado, el servidor puede observar donde sea viable y conservar trabajo pendiente; no atribuir actuaciones a un operador ausente. Definir explícitamente el alcance desatendido.
 - La autorización administrativa interna no amplía los privilegios de acceso a sistemas externos.
 
@@ -63,6 +76,12 @@ Un panel de administración permitirá modificar qué actuación corresponde a u
 
 Distinguir configuración técnica de adaptadores, configuración funcional de procedimientos y políticas de autorización. Un procedimiento puede encadenar varias operaciones. Las modificaciones deben conservar versiones, autor, instante, vigencia e historial; una actuación debe referenciar la versión aplicada. Definir validación, activación y recuperación de configuraciones. No permitir que texto no confiable de un evento modifique las políticas o conceda permisos.
 
+### 5.1. Ejemplo de cambio de procedimiento
+
+Un administrador cambia la respuesta asociada a una alerta concreta de «crear incidencia» a «notificar al operador» mediante el panel, sin cambiar el código del ejecutor. El cerebro consulta la configuración vigente y selecciona operaciones del catálogo disponible; el validador comprueba las condiciones y permisos. La modificación no cambia las autorizaciones de las aplicaciones externas.
+
+La interfaz del operador mostrará las actuaciones propuestas, sus parámetros, motivo, estado y resultado; la del administrador gestionará procedimientos, módulos y políticas. Ambas utilizarán la API común.
+
 ## 6. Registro de actividad y seguridad
 
 Toda actuación queda registrada bajo la identidad del operador responsable: identificador, instantes, evento de origen, orden propuesta, justificación operativa comunicable, procedimiento y versión, autorización, ejecutor y versión, identidad de destino cuando proceda, resultado, evidencias y estado. Conservar transiciones, errores, incertidumbre y cambios administrativos sin sobrescribir la historia.
@@ -71,18 +90,27 @@ Usar únicamente interfaces, identidades y permisos autorizados; no realizar pru
 
 ## 7. Primera capacidad funcional (identificador provisional DP-001)
 
-Revisión de resultados de copias de seguridad mediante una interfaz de usuario autorizada y registro en una hoja de cálculo. Separar adquisición de datos, normalización, interpretación, persistencia/exportación y tratamiento de errores. Mantener idempotencia para evitar duplicados. Las reglas reales ante fallos, formato de entrada y salida, interfaz y horarios se definirán en el entorno autorizado. El módulo inicial deberá poder ejecutarse y probarse independientemente del cerebro y del servidor completo, mediante un contrato integrable posteriormente.
+Revisión de resultados de copias de seguridad mediante una interfaz de usuario autorizada y registro en una hoja de cálculo. Separar adquisición de datos, normalización, interpretación, persistencia/exportación y tratamiento de errores. Mantener idempotencia para evitar duplicados. El caso inicial consiste en consultar políticas de copia, extraer sus resultados de la interfaz, registrar las que terminan correctamente en la hoja de cálculo y evaluar fallos conforme al procedimiento establecido, con aviso al operador cuando corresponda. No interpretar un resultado desconocido o una lectura incompleta como éxito. Quedan pendientes el diagrama de actuación ante fallos, capturas saneadas, formato de entrada y salida, pasos de navegación y horarios. Estos insumos se tratarán sin exponer información corporativa. El módulo inicial deberá poder ejecutarse y probarse independientemente del cerebro y del servidor completo, mediante un contrato integrable posteriormente.
 
 No almacenar información operativa real ni ejemplos identificables de terceros en el repositorio. Usar ejemplos ficticios para pruebas y documentación.
 
 ## 8. Propuestas técnicas pendientes de validación
 
-- Python como lenguaje principal; bibliotecas de automatización gráfica (por ejemplo pywinauto) o AutoHotkey como adaptadores; automatización web con herramientas adecuadas y cliente HTTP para APIs expresamente autorizadas.
-- Monolito modular con procesos separados cuando las exigencias de ejecución lo justifiquen. Evaluar persistencia local, framework de API, herramienta de pruebas, integración de hojas de cálculo y mecanismo de servicio de Windows.
+- Python 3.13 como entorno objetivo inicial a validar; pywinauto (backends win32/UIA) como candidato para automatización estructurada de escritorio, AutoHotkey como alternativa o complemento si los controles no son accesibles. Confirmar compatibilidad de dependencias y versión de AutoHotkey. Automatización web con Playwright como candidato, cliente HTTP para APIs autorizadas; no presupone instalación ni acceso. Evaluar openpyxl o integración autorizada con el editor de hojas de cálculo según formato y uso compartido.
+- Monolito modular con procesos separados cuando las exigencias de ejecución lo justifiquen. Evaluar SQLite, FastAPI y pytest como candidatos, sin imponerlos antes del diseño detallado. Evaluar integración de hojas de cálculo y mecanismo de servicio de Windows. Considerar entorno de desarrollo Windows para comprobar adaptadores de escritorio, además del desarrollo personal Linux.
 - Separar el servicio central, disponible desde el arranque, del contexto interactivo necesario para automatización gráfica. No usar mecanismos que eludan restricciones de sesión.
 - Seleccionar modelo de IA local y motor de inferencia tras verificar hardware, requisitos, seguridad y licencias.
 - Definir contratos de eventos, órdenes, resultados, registro de capacidades, autorización, concurrencia, idempotencia, recuperación y observabilidad; concretar interfaz de operador y administrador y política de relevo.
 
-## 9. Continuidad del diseño
+## 9. Cuestiones abiertas y secuencia de trabajo
+
+- Completar la recuperación del diseño histórico y contrastarla con la definición actual.
+- Inventariar hardware, sistema operativo, herramientas y compatibilidad real en el entorno autorizado; decidir instalación y modelo de IA local más adelante.
+- Definir alcance de monitorización sin sesión interactiva, disponibilidad de escritorio, identidad de ejecución y comportamiento ante bloqueo, desconexión o relevo.
+- Formalizar el registro central de tareas y capacidades, disparadores por evento y tiempo, planificación, estados, alarmas, telemetría y supervisión; no anticipar el diseño de telemetría antes de recoger los requisitos del propietario.
+- Definir tratamiento de fallos, confirmación de actuaciones, operaciones inciertas, exclusión de duplicados y coordinación de operadores. Probar primero en simulación; realizar validaciones reales mínimas durante tareas ordinarias autorizadas.
+- Prioridad inmediata: especificar y validar DP-001. Posponer la implementación del cerebro y la plataforma completa, las demás integraciones y la automatización de reinicios hasta sus fases correspondientes.
+
+## 10. Continuidad del diseño
 
 Registrar incrementalmente las nuevas decisiones de diseño en documentación versionada, diferenciando requisitos acordados, propuestas y cuestiones abiertas. Conservar antecedentes y no asumir que el diseño histórico está recuperado en su totalidad. Mantener el desarrollo incremental, revisión independiente y cambios mediante PR. Esta primera consolidación no autoriza implementación ni despliegue adicionales.
