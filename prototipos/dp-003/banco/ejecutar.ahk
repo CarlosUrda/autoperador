@@ -5,13 +5,17 @@
 #Include ../windows/identidad.ahk
 #Include ../windows/procesos.ahk
 #Include datos.ahk
+#Include ../windows/uia.ahk
+#Include regresiones.ahk
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones]")
     PruebasModeloDP()
-    if modo != "contrato" {
+    if modo = "regresiones" || modo = "integral"
+        RegresionesDP()
+    if modo = "integral" || modo = "sonda" {
         ; Guardas independientes de la disponibilidad de UIA.
         EscenarioDP("incorrecta", "identidad-incorrecta")
         EscenarioDP("ambigua", "destino-ambiguo")
@@ -22,24 +26,30 @@ try {
             EscenarioDP("normal", "", true)
         } else {
             ; Todos los escenarios se intentan incluso si el host no expone UIA.
-            fallos := 0
-            for caso in [["normal", ""], ["ausente", "control-ausente"], ["sin-patron", "patron-no-disponible"]] {
-                try EscenarioDP(caso[1], caso[2])
-                catch as e {
-                    fallos += 1
-                    FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", caso[1],
-                        "codigo", e.Message, "detalle", String(e.Extra))) "`n", "**", "UTF-8-RAW")
+            fallosIntegrales := 0
+            for casoIntegral in [["normal", ""], ["ausente", "control-ausente"], ["sin-patron", "patron-no-disponible"]] {
+                try EscenarioDP(casoIntegral[1], casoIntegral[2])
+                catch as errorIntegral {
+                    fallosIntegrales += 1
+                    FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", casoIntegral[1],
+                        "codigo", errorIntegral.Message, "detalle", String(errorIntegral.Extra))) "`n", "**", "UTF-8-RAW")
                 }
             }
-            if fallos
-                throw LecturaError("suite-integral-no-superada", fallos)
+            if fallosIntegrales
+                throw LecturaError("suite-integral-no-superada", fallosIntegrales)
         }
     }
     FileAppend(JsonDP(Map("estado", "ok", "prueba", modo, "ahk", A_AhkVersion)) "`n", "*", "UTF-8-RAW")
     ExitApp(0)
-} catch as e {
-    FileAppend(JsonDP(Map("estado", "error", "codigo", e.Message, "detalle", String(e.Extra),
-        "linea", e.Line)) "`n", "**", "UTF-8-RAW")
+} catch as errorIntegral {
+    registro := JsonDP(Map("estado", "error", "codigo", errorIntegral.Message, "detalle", String(errorIntegral.Extra),
+        "linea", errorIntegral.Line))
+    ; Igual que DP-002: si un GUI no tiene stderr válido, no sustituir el
+    ; diagnóstico ni abrir un diálogo para informar de un error previo.
+    try FileAppend(registro "`n", "**", "UTF-8-RAW")
+    catch OSError {
+        try OutputDebug(registro)
+    }
     ExitApp(1)
 }
 

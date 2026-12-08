@@ -9,6 +9,7 @@ class LecturaError extends Error {
 
 class ContratoLectura {
     static Version := 1
+    static MaxTitulo := 256
     static MaxControles := 4096
     static MaxElementos := 2048
     static MaxTexto := 262144
@@ -26,7 +27,7 @@ class ContratoLectura {
             if !destino.Has(propiedad) || !(destino[propiedad] is Integer) || destino[propiedad] <= 0
                 throw LecturaError("identidad-invalida", propiedad)
         if !destino.Has("titulo") || !(destino["titulo"] is String)
-            || StrLen(destino["titulo"]) < 1 || StrLen(destino["titulo"]) > 256
+            || StrLen(destino["titulo"]) < 1 || StrLen(destino["titulo"]) > this.MaxTitulo
             throw LecturaError("identidad-invalida", "titulo")
         if selectores.Count != 4
             throw LecturaError("selectores-invalidos")

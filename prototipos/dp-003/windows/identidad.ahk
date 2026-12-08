@@ -51,9 +51,15 @@ class IdentidadDP {
     Consultar(hwnd, lParam) {
         if !HwndValidoDP(hwnd, this.destino)
             return 1
-        titulo := Buffer(514, 0)
-        n := DllCall("User32\GetWindowTextW", "Ptr", hwnd, "Ptr", titulo.Ptr, "Int", 257, "Int")
-        if n && StrCompare(StrGet(titulo, n, "UTF-16"), this.destino["titulo"], true) = 0
+        ; Unidades UTF-16: máximo admisible + testigo de exceso + NUL.
+        ; GetWindowTextW devuelve nMaxCount-1 al truncar. Con el testigo,
+        ; ni ese caso ni un título íntegro fuera de límite pueden coincidir.
+        maximo := ContratoLectura.MaxTitulo
+        capacidad := maximo + 2
+        titulo := Buffer(capacidad * 2, 0)
+        n := DllCall("User32\GetWindowTextW", "Ptr", hwnd, "Ptr", titulo.Ptr, "Int", capacidad, "Int")
+        if n > 0 && n <= maximo && n = StrLen(this.destino["titulo"])
+            && StrCompare(StrGet(titulo, n, "UTF-16"), this.destino["titulo"], true) = 0
             this.hallazgos.Push(hwnd)
         return this.hallazgos.Length < 2
     }

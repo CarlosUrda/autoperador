@@ -177,8 +177,12 @@ class LectorUiaDP {
         if nivel > 64
             throw LecturaError("limite-profundidad")
         for hijo in this.Hijos(el) {
-            if this.Entero(hijo, 21) != 50024 ; TreeItem
+            tipo := this.Entero(hijo, 21)
+            if tipo != 50024 { ; TreeItem
+                if !this.Decoracion(hijo, tipo, nivel = 0 ? "raiz-arbol" : "item-arbol")
+                    this.Topologia(nivel = 0 ? "raiz-arbol" : "item-arbol", tipo)
                 continue
+            }
             estado := this.Entero(this.Patron(hijo, 10005), 5)
             if estado != 1 && estado != 3 ; Expanded | LeafNode
                 throw LecturaError("rama-no-accesible", estado)
@@ -218,8 +222,12 @@ class LectorUiaDP {
             throw LecturaError("tipo-uia-incompatible", "Tab")
         nombres := [], seleccion := 0
         for hijo in this.Hijos(el) {
-            if this.Entero(hijo, 21) != 50019
+            tipo := this.Entero(hijo, 21)
+            if tipo != 50019 { ; TabItem (solo cabeceras directas)
+                if !this.Decoracion(hijo, tipo, "pestanas")
+                    this.Topologia("pestanas", tipo)
                 continue
+            }
             nombres.Push(this.Cadena(hijo, 23))
             if this.Entero(this.Patron(hijo, 10010), 6) {
                 if seleccion
@@ -227,7 +235,31 @@ class LectorUiaDP {
                 seleccion := nombres.Length
             }
         }
+        if !nombres.Length
+            this.Topologia("pestanas", "sin-cabeceras")
         return Map("nombres", nombres, "seleccion", seleccion)
+    }
+
+    Topologia(contexto, tipo) {
+        throw LecturaError("topologia-uia-no-soportada", contexto ":" tipo)
+    }
+
+    Decoracion(el, tipo, contexto) {
+        ; Se admiten solo auxiliares documentados, no contenido. Inspeccionar
+        ; también sus ramas evita esconder datos bajo un tipo auxiliar.
+        if (contexto = "raiz-arbol" || contexto = "pestanas") && tipo = 50014 { ; ScrollBar
+            if this.Entero(el, 34) ; CurrentIsContentElement
+                return false
+            for hijo in this.Hijos(el) {
+                if this.Entero(hijo, 21) != 50000 || this.Entero(hijo, 34) || this.Hijos(hijo).Length
+                    return false
+            }
+            return true
+        }
+        ; Imagen / botón de expansión del TreeItem. CheckBox, DataItem, Group
+        ; y cualquier otro tipo no se descartan ni siquiera sin marca content.
+        return contexto = "item-arbol" && (tipo = 50006 || tipo = 50000)
+            && !this.Entero(el, 34) && !this.Hijos(el).Length
     }
 
     Texto(el) {

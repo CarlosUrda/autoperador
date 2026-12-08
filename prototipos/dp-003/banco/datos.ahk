@@ -17,21 +17,51 @@ AfirmarDP(prueba, codigo) {
         throw LecturaError("asercion", codigo)
 }
 
+CamposGoldDP(objeto, campos, nombre) {
+    AfirmarDP(objeto is Map && objeto.Count = campos.Length, nombre "-mapa")
+    for campo in campos
+        AfirmarDP(objeto.Has(campo), nombre "-" campo)
+}
+
+ListaGoldDP(lista, longitud, nombre) {
+    AfirmarDP(lista is Array && lista.Length = longitud, nombre "-longitud")
+    loop longitud
+        AfirmarDP(lista.Has(A_Index), nombre "-hueco")
+}
+
 GoldDP(r, largo) {
-    u := UnicodeDP(), d := r["datos"], a := d["arbol"]
-    AfirmarDP(a.Length = 3, "nodos")
+    u := UnicodeDP()
+    AfirmarDP(r is Map && r.Has("datos"), "resultado")
+    d := r["datos"]
+    CamposGoldDP(d, ["arbol", "tabla", "pestanas", "texto"], "datos")
+    a := d["arbol"]
+    ListaGoldDP(a, 3, "nodos")
+    for nodo in a {
+        CamposGoldDP(nodo, ["padre", "nivel", "texto"], "nodo")
+        AfirmarDP(nodo["padre"] is Integer && nodo["nivel"] is Integer && nodo["texto"] is String, "nodo-tipos")
+    }
     AfirmarDP(a[1]["padre"] = 0 && a[1]["nivel"] = 0 && a[1]["texto"] == "Raíz " u, "raiz")
     AfirmarDP(a[2]["padre"] = 1 && a[2]["nivel"] = 1 && a[2]["texto"] == "Hijo " u, "hijo")
-    AfirmarDP(a[3]["padre"] = 0 && a[3]["texto"] == "Otra " u, "hermano")
+    AfirmarDP(a[3]["padre"] = 0 && a[3]["nivel"] = 0 && a[3]["texto"] == "Otra " u, "hermano")
     t := d["tabla"]
-    AfirmarDP(t["columnas"] = 2 && t["filas"].Length = 2, "dimensiones-tabla")
+    CamposGoldDP(t, ["columnas", "filas"], "tabla")
+    AfirmarDP(t["columnas"] is Integer && t["columnas"] = 2, "dimensiones-tabla")
+    ListaGoldDP(t["filas"], 2, "filas")
+    for fila in t["filas"] {
+        ListaGoldDP(fila, t["columnas"], "celdas")
+        for valor in fila
+            AfirmarDP(valor is String, "celda-tipo")
+    }
     AfirmarDP(t["filas"][1][1] == "Fila " u && t["filas"][1][2] == u, "orden-fila")
     AfirmarDP(t["filas"][2][1] == "" && t["filas"][2][2] == "Final " u, "vacio")
     p := d["pestanas"]
-    AfirmarDP(p["nombres"].Length = 2 && p["seleccion"] = 2, "seleccion")
-    AfirmarDP(p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
+    CamposGoldDP(p, ["nombres", "seleccion"], "pestanas")
+    ListaGoldDP(p["nombres"], 2, "nombres")
+    AfirmarDP(p["seleccion"] is Integer && p["seleccion"] = 2, "seleccion")
+    AfirmarDP(p["nombres"][1] is String && p["nombres"][2] is String
+        && p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
     ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
     ; en la comparación: el resultado conserva literal del proveedor.
     canon(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
-    AfirmarDP(StrCompare(canon(d["texto"]), canon(largo), true) = 0, "texto-integro")
+    AfirmarDP(d["texto"] is String && StrCompare(canon(d["texto"]), canon(largo), true) = 0, "texto-integro")
 }
