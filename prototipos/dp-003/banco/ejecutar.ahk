@@ -10,11 +10,26 @@
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
+    if modo = "grid-wpf" {
+        RegresionesDP()
+        fallosWpf := 0
+        for caso in [["grid-wpf", ""], ["grid-wpf-ausente", "control-ausente"],
+            ["grid-wpf-alterada", "matriz-alterada-detectada"]] {
+            try EscenarioDP(caso[1], caso[2])
+            catch as e {
+                fallosWpf += 1
+                FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", caso[1],
+                    "codigo", e.Message, "detalle", String(e.Extra))) "`n", "**", "UTF-8-RAW")
+            }
+        }
+        if fallosWpf
+            throw LecturaError("matriz-wpf-no-acreditada", fallosWpf)
+    }
     if modo = "texto-clasico"
         EscenarioDP("texto-clasico", "") ; diagnóstico A/B, una lectura con GoldDP
     if modo = "integral" || modo = "sonda" {
@@ -105,18 +120,42 @@ PruebasModeloDP() {
     FileAppend('{"estado":"ok","prueba":"contrato-modelado","controles":16}' "`n", "*", "UTF-8-RAW")
 }
 
+class FixtureWpfDP extends HijoDP {
+    Comando(script) {
+        if script !== A_ScriptDir "\fixture-wpf.ps1"
+            throw LecturaError("script-fixture-no-admitido")
+        return [A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe",
+            "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-File", script]
+    }
+}
+
+HiloFixtureWpfDP(ready, pidEsperado) {
+    if FileGetSize(ready) > 20
+        throw LecturaError("recibo-fixture-invalido")
+    raw := FileRead(ready, "UTF-8")
+    if !RegExMatch(raw, "^[1-9][0-9]{0,17}$")
+        throw LecturaError("recibo-fixture-invalido")
+    pid := 0
+    hilo := DllCall("User32\GetWindowThreadProcessId", "Ptr", Integer(raw), "UInt*", &pid, "UInt")
+    if !hilo || pid != pidEsperado
+        throw LecturaError("identidad-fixture-no-acreditada")
+    return hilo
+}
+
 EscenarioDP(modo, esperado, sonda := false) {
     dir := CarpetaDP()
     titulo := "DP-003-" SubStr(dir, InStr(dir, "{"))
     fixture := 0, worker := 0, listo := dir "\fixture.ready", out := dir "\respuesta.json"
     try {
         t := QpcDP()
-        fixture := HijoDP(A_ScriptDir "\fixture.ahk", titulo, modo, listo)
+        wpf := modo = "grid-wpf" || modo = "grid-wpf-ausente" || modo = "grid-wpf-alterada"
+        fixture := wpf ? FixtureWpfDP(A_ScriptDir "\fixture-wpf.ps1", titulo, modo, listo)
+            : HijoDP(A_ScriptDir "\fixture.ahk", titulo, modo, listo)
         if modo = "proceso-cerrado" {
             if !fixture.Espera(4000) || fixture.Resultado()
                 throw LecturaError("fixture-no-cerro")
         } else {
-            d := RelojDP()+4000
+            d := RelojDP() + (wpf ? 10000 : 4000)
             while !FileExist(listo) {
                 if fixture.Espera(10)
                     throw LecturaError("fixture-fallo", FileExist(listo ".error") ? FileRead(listo ".error", "UTF-8") : fixture.Resultado())
@@ -127,8 +166,9 @@ EscenarioDP(modo, esperado, sonda := false) {
         inicio := QpcDP(), demoraFixture := inicio-t
         presupuesto := modo = "bloqueo" ? 1700 : 30000
         limite := RelojDP()+presupuesto
-        worker := HijoDP(A_ScriptDir "\trabajador.ahk", out, modo, modo = "normal" && !sonda ? 100 : 1,
-            fixture.pid, fixture.hilo, fixture.creacion + (modo = "incorrecta" ? 1 : 0), titulo, limite)
+        hilo := wpf ? HiloFixtureWpfDP(listo, fixture.pid) : fixture.hilo
+        worker := HijoDP(A_ScriptDir "\trabajador.ahk", out, modo, (modo = "normal" && !sonda) || modo = "grid-wpf" ? 100 : 1,
+            fixture.pid, hilo, fixture.creacion + (modo = "incorrecta" ? 1 : 0), titulo, limite)
         if !worker.Espera(Max(0, limite-RelojDP())) || RelojDP() >= limite {
             tiempo := QpcDP()-inicio
             worker.Detener()

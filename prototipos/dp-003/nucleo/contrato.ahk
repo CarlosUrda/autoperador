@@ -20,8 +20,8 @@ class ContratoLectura {
         return backend.Leer(destino, selectores)
     }
 
-    static Validar(destino, selectores) {
-        if !(destino is Map) || !(selectores is Map)
+    static ValidarDestino(destino) {
+        if !(destino is Map)
             throw LecturaError("entrada-invalida")
         for propiedad in ["pid", "hilo", "creacion"]
             if !destino.Has(propiedad) || !(destino[propiedad] is Integer) || destino[propiedad] <= 0
@@ -29,6 +29,12 @@ class ContratoLectura {
         if !destino.Has("titulo") || !(destino["titulo"] is String)
             || StrLen(destino["titulo"]) < 1 || StrLen(destino["titulo"]) > this.MaxTitulo
             throw LecturaError("identidad-invalida", "titulo")
+    }
+
+    static Validar(destino, selectores) {
+        if !(destino is Map) || !(selectores is Map)
+            throw LecturaError("entrada-invalida")
+        this.ValidarDestino(destino)
         if selectores.Count != 4
             throw LecturaError("selectores-invalidos")
         vistos := Map()

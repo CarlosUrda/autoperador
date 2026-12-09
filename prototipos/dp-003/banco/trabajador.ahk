@@ -28,19 +28,38 @@ try {
         selectores["texto"] := "Button"
     largo := MuestraDP()
     backend := LectorUiaDP(), pre := MedirDP(), inicioLectura := QpcDP()
+    wpf := modo = "grid-wpf" || modo = "grid-wpf-ausente" || modo = "grid-wpf-alterada"
     loop n {
         if RelojDP() >= fin
             throw LecturaError("tiempo-agotado")
-        datos := ContratoLectura.Leer(backend, destino, selectores)
-        if modo != "normal" && modo != "texto-clasico"
-            throw LecturaError("negativo-devolvio-exito")
-        GoldDP(datos, largo)
+        if wpf {
+            matriz := backend.LeerSoloTabla(destino, "DataGrid", "DP003-Matriz")
+            try GoldTablaDP(matriz)
+            catch LecturaError as f {
+                if modo = "grid-wpf-alterada" && f.Message = "asercion" && f.Extra = "vacio"
+                    throw LecturaError("matriz-alterada-detectada", "vacio")
+                throw f
+            }
+            if modo != "grid-wpf"
+                throw LecturaError("negativo-devolvio-exito")
+        } else {
+            datos := ContratoLectura.Leer(backend, destino, selectores)
+            if modo != "normal" && modo != "texto-clasico"
+                throw LecturaError("negativo-devolvio-exito")
+            GoldDP(datos, largo)
+        }
     }
     lectura := QpcDP() - inicioLectura, post := MedirDP()
     resultado := Map("estado", "ok", "modo", modo, "iteraciones", n, "inicio_interno_ms", inicioLectura-inicio,
         "lectura_pared_ms", lectura, "lectura_cpu_ms", post[1]-pre[1], "residente_antes", pre[2],
-        "residente_despues", post[2], "pico_residente", post[3], "longitud_utf16", StrLen(datos["datos"]["texto"]),
-        "capacidades", datos["capacidades"])
+        "residente_despues", post[2], "pico_residente", post[3])
+    if wpf {
+        resultado["alcance"] := "solo-tabla-Grid/Value"
+        resultado["celdas_por_lectura"] := matriz["filas"].Length * matriz["columnas"]
+    } else {
+        resultado["longitud_utf16"] := StrLen(datos["datos"]["texto"])
+        resultado["capacidades"] := datos["capacidades"]
+    }
     rc := 0
 } catch LecturaError as e {
     resultado := Map("estado", "error", "codigo", e.Message, "detalle", String(e.Extra),

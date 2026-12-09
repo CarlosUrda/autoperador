@@ -63,6 +63,40 @@ class LectorUiaDP {
             "datos", Map("arbol", arbol, "tabla", tabla, "pestanas", pestanas, "texto", texto))
     }
 
+    LeerSoloTabla(destino, clase, id) {
+        ContratoLectura.ValidarDestino(destino)
+        if !(clase is String) || StrLen(clase) < 1 || StrLen(clase) > 128
+            || !(id is String) || StrLen(id) < 1 || StrLen(id) > 128
+            throw LecturaError("selector-tabla-invalido")
+        ident := IdentidadDP(destino)
+        hwnd := ident.Resolver()
+        this.pid := destino["pid"], this.total := 0
+        raiz := this.DesdeHwnd(hwnd)
+        this.VerificarPid(raiz)
+        this.walker := ComValue(13, 0)
+        fase := "ControlViewWalker"
+        try {
+            ComCall(14, this.uia, "Ptr*", this.walker)
+            if !this.walker.Ptr
+                throw LecturaError("uia-sin-visor")
+            fase := "buscar-tabla"
+            el := this.Buscar(raiz, Map("tabla", clase))["tabla"]
+            if StrCompare(this.Cadena(el, 29), id, true) != 0
+                throw LecturaError("identidad-control-no-acreditada")
+            fase := "leer-tabla"
+            matriz := this.Tabla(el)
+        } catch OSError as e {
+            ident.Comprobar(hwnd)
+            if (e.Number & 0xFFFFFFFF) = 0x80040201
+                throw LecturaError("elemento-no-disponible", "UIA_E_ELEMENTNOTAVAILABLE")
+            throw LecturaError("proveedor-uia", fase ":" Format("{:08X}", e.Number & 0xFFFFFFFF))
+        }
+        ident.Comprobar(hwnd)
+        if ident.Resolver() != hwnd
+            throw LecturaError("ventana-cambiada")
+        return matriz
+    }
+
     VerificarPid(el) {
         pid := 0
         hr := ComCall(20, el, "Int*", &pid, "Int") ; CurrentProcessId
@@ -92,7 +126,9 @@ class LectorUiaDP {
         return n
     }
 
-    Cadena(el, slot, args*) {
+    Cadena(el, slot, args*) => this.LeerCadena(el, slot, false, args*)
+
+    LeerCadena(el, slot, estricta, args*) {
         bstr := 0
         args.Push("Ptr*", &bstr)
         try {
@@ -100,8 +136,11 @@ class LectorUiaDP {
             hr := ComCall(slot, el, args*)
             if hr < 0
                 throw LecturaError("proveedor-cadena-no-disponible", Format("slot={};hr={:08X}", slot, hr & 0xFFFFFFFF))
-            if !bstr
+            if !bstr {
+                if estricta
+                    throw LecturaError("valor-celda-no-disponible")
                 return ""
+            }
             n := DllCall("OleAut32\SysStringLen", "Ptr", bstr, "UInt")
             if n > ContratoLectura.MaxTexto
                 throw LecturaError("limite-texto")
@@ -266,7 +305,7 @@ class LectorUiaDP {
                 if !celda.Ptr
                     throw LecturaError("celda-no-disponible")
                 this.VerificarPid(celda)
-                fila.Push(this.Cadena(this.Patron(celda, 10002), 4))
+                fila.Push(this.LeerCadena(this.Patron(celda, 10002), 4, true))
             }
             filas.Push(fila)
         }

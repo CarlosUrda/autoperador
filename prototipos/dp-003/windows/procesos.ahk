@@ -3,9 +3,11 @@
 ; Controla sólo hijos propios mediante el HANDLE retenido de CreateProcess.
 ; No termina por nombre, ventana o PID (que se puede reutilizar).
 class HijoDP {
+    Comando(script) => [A_AhkPath, "/ErrorStdOut", script]
+
     __New(script, args*) {
         this.h := 0, this.job := 0
-        campos := [A_AhkPath, "/ErrorStdOut", script]
+        campos := this.Comando(script)
         for arg in args
             campos.Push(String(arg))
         cmd := ""
@@ -26,7 +28,7 @@ class HijoDP {
         if !DllCall("Kernel32\SetInformationJobObject", "Ptr", this.job, "Int", 9,
             "Ptr", j.Ptr, "UInt", j.Size, "Int")
             throw OSError()
-        if !DllCall("Kernel32\CreateProcessW", "Str", A_AhkPath, "Ptr", linea.Ptr,
+        if !DllCall("Kernel32\CreateProcessW", "Str", campos[1], "Ptr", linea.Ptr,
             "Ptr", 0, "Ptr", 0, "Int", 0, "UInt", 0x08000004, "Ptr", 0,
             "Ptr", 0, "Ptr", inicio.Ptr, "Ptr", info.Ptr, "Int")
             throw OSError()

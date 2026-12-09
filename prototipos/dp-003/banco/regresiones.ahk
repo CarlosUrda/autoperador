@@ -39,7 +39,10 @@ RegresionesDP() {
         ["grid-ausente-aunque-se-anuncie", () => EsperarErrorDP("patron-no-disponible",
             () => ContratoLectura.ComprobarPatron(0, 0, 10006))],
         ["grid-no-admite-puntero-en-error", () => EsperarErrorDP("proveedor-uia",
-            () => ContratoLectura.ComprobarPatron(-2147467262, 1, 10006))]]
+            () => ContratoLectura.ComprobarPatron(-2147467262, 1, 10006))],
+        ["grid-wpf-oraculo-blanco-explicito", () => CasoMatrizWpfDP("valida")],
+        ["grid-wpf-oraculo-blanco-alterado", () => CasoMatrizWpfDP("alterada")],
+        ["grid-wpf-oraculo-rechaza-celda-omitida", () => CasoMatrizWpfDP("omitida")]]
     fallos := 0
     for caso in casos {
         try {
@@ -171,4 +174,15 @@ CasoDiagnosticoGridDP() {
     AfirmarDP(LectorUiaDP.EstadoConsultaPatron(0, 0) == "00000000/0"
         && LectorUiaDP.EstadoConsultaPatron(0, 256) == "00000000/1"
         && LectorUiaDP.EstadoConsultaPatron(-2147220988, 0) == "80040204/0", "estados-consulta")
+}
+
+
+CasoMatrizWpfDP(modo) {
+    u := UnicodeDP()
+    segunda := modo = "omitida" ? ["Final " u] : [modo = "alterada" ? "no-vacia" : "", "Final " u]
+    matriz := Map("columnas", 2, "filas", [["Fila " u, u], segunda])
+    if modo = "valida"
+        GoldTablaDP(matriz)
+    else
+        EsperarErrorDP("asercion", () => GoldTablaDP(matriz))
 }

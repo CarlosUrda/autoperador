@@ -49,7 +49,20 @@ GoldDP(r, largo) {
     AfirmarDP(a[1]["padre"] = 0 && a[1]["nivel"] = 0 && a[1]["texto"] == "Raíz " u, "raiz")
     AfirmarDP(a[2]["padre"] = 1 && a[2]["nivel"] = 1 && a[2]["texto"] == "Hijo " u, "hijo")
     AfirmarDP(a[3]["padre"] = 0 && a[3]["nivel"] = 0 && a[3]["texto"] == "Otra " u, "hermano")
-    t := d["tabla"]
+    GoldTablaDP(d["tabla"])
+    p := d["pestanas"]
+    CamposGoldDP(p, ["nombres", "seleccion"], "pestanas")
+    ListaGoldDP(p["nombres"], 2, "nombres")
+    AfirmarDP(p["seleccion"] is Integer && p["seleccion"] = 2, "seleccion")
+    AfirmarDP(p["nombres"][1] is String && p["nombres"][2] is String
+        && p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
+    ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
+    ; en la comparación: el resultado conserva literal del proveedor.
+    AfirmarDP(d["texto"] is String && StrCompare(CanonTextoDP(d["texto"]), CanonTextoDP(largo), true) = 0, "texto-integro")
+}
+
+GoldTablaDP(t) {
+    u := UnicodeDP()
     CamposGoldDP(t, ["columnas", "filas"], "tabla")
     AfirmarDP(t["columnas"] is Integer && t["columnas"] = 2, "dimensiones-tabla")
     ListaGoldDP(t["filas"], 2, "filas")
@@ -60,13 +73,4 @@ GoldDP(r, largo) {
     }
     AfirmarDP(t["filas"][1][1] == "Fila " u && t["filas"][1][2] == u, "orden-fila")
     AfirmarDP(t["filas"][2][1] == "" && t["filas"][2][2] == "Final " u, "vacio")
-    p := d["pestanas"]
-    CamposGoldDP(p, ["nombres", "seleccion"], "pestanas")
-    ListaGoldDP(p["nombres"], 2, "nombres")
-    AfirmarDP(p["seleccion"] is Integer && p["seleccion"] = 2, "seleccion")
-    AfirmarDP(p["nombres"][1] is String && p["nombres"][2] is String
-        && p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
-    ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
-    ; en la comparación: el resultado conserva literal del proveedor.
-    AfirmarDP(d["texto"] is String && StrCompare(CanonTextoDP(d["texto"]), CanonTextoDP(largo), true) = 0, "texto-integro")
 }
