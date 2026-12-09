@@ -32,7 +32,13 @@ try {
     loop n {
         if RelojDP() >= fin
             throw LecturaError("tiempo-agotado")
-        if wpf {
+        if modo = "texto-clasico" {
+            texto := backend.LeerSoloControl(destino, "RichEdit20W", el => backend.Texto(el))
+            GoldTextoDP(texto, largo)
+        } else if modo = "lista-clasica" {
+            lista := backend.LeerSoloControl(destino, "SysListView32", el => backend.SondearListaClasica(el))
+            GoldTablaDP(lista["tabla"])
+        } else if wpf {
             matriz := backend.LeerSoloTabla(destino, "DataGrid", "DP003-Matriz")
             try GoldTablaDP(matriz)
             catch LecturaError as f {
@@ -53,7 +59,13 @@ try {
     resultado := Map("estado", "ok", "modo", modo, "iteraciones", n, "inicio_interno_ms", inicioLectura-inicio,
         "lectura_pared_ms", lectura, "lectura_cpu_ms", post[1]-pre[1], "residente_antes", pre[2],
         "residente_despues", post[2], "pico_residente", post[3])
-    if wpf {
+    if modo = "texto-clasico" {
+        resultado["alcance"] := "solo-Text/DocumentRange"
+        resultado["longitud_utf16"] := StrLen(texto)
+    } else if modo = "lista-clasica" {
+        resultado["alcance"] := "solo-SysListView32/GridItem/Value"
+        resultado["diagnostico"] := lista["diagnostico"]
+    } else if wpf {
         resultado["alcance"] := "solo-tabla-Grid/Value"
         resultado["celdas_por_lectura"] := matriz["filas"].Length * matriz["columnas"]
     } else {

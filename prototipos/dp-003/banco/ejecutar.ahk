@@ -10,28 +10,28 @@
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
     if modo = "grid-wpf" {
         RegresionesDP()
         fallosWpf := 0
-        for caso in [["grid-wpf", ""], ["grid-wpf-ausente", "control-ausente"],
+        for escenarioWpfDP in [["grid-wpf", ""], ["grid-wpf-ausente", "control-ausente"],
             ["grid-wpf-alterada", "matriz-alterada-detectada"]] {
-            try EscenarioDP(caso[1], caso[2])
-            catch as e {
+            try EscenarioDP(escenarioWpfDP[1], escenarioWpfDP[2])
+            catch as errorWpfDP {
                 fallosWpf += 1
-                FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", caso[1],
-                    "codigo", e.Message, "detalle", String(e.Extra))) "`n", "**", "UTF-8-RAW")
+                FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", escenarioWpfDP[1],
+                    "codigo", errorWpfDP.Message, "detalle", String(errorWpfDP.Extra))) "`n", "**", "UTF-8-RAW")
             }
         }
         if fallosWpf
             throw LecturaError("matriz-wpf-no-acreditada", fallosWpf)
     }
-    if modo = "texto-clasico"
-        EscenarioDP("texto-clasico", "") ; diagnóstico A/B, una lectura con GoldDP
+    if modo = "texto-clasico" || modo = "lista-clasica"
+        EscenarioDP(modo, "") ; ensayos aislados, no reemplazan la integral
     if modo = "integral" || modo = "sonda" {
         ; Guardas independientes de la disponibilidad de UIA.
         EscenarioDP("incorrecta", "identidad-incorrecta")

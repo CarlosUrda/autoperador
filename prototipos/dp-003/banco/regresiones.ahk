@@ -42,7 +42,14 @@ RegresionesDP() {
             () => ContratoLectura.ComprobarPatron(-2147467262, 1, 10006))],
         ["grid-wpf-oraculo-blanco-explicito", () => CasoMatrizWpfDP("valida")],
         ["grid-wpf-oraculo-blanco-alterado", () => CasoMatrizWpfDP("alterada")],
-        ["grid-wpf-oraculo-rechaza-celda-omitida", () => CasoMatrizWpfDP("omitida")]]
+        ["grid-wpf-oraculo-rechaza-celda-omitida", () => CasoMatrizWpfDP("omitida")],
+        ["lista-clasica-posiciones-no-orden-de-visita", () => CasoSondaListaDP("valida")],
+        ["lista-clasica-coordenada-repetida", () => CasoSondaListaDP("duplicada")],
+        ["lista-clasica-celda-omitida", () => CasoSondaListaDP("omitida")],
+        ["lista-clasica-indice-no-valido", () => CasoSondaListaDP("fuera")],
+        ["texto-clasico-oraculo-completo", () => GoldTextoDP(StrReplace(MuestraDP(), "`r`n", "`r"), MuestraDP())],
+        ["texto-clasico-oraculo-rechaza-prefijo", () => EsperarErrorDP("asercion",
+            () => GoldTextoDP(SubStr(MuestraDP(), 1, -3), MuestraDP()))]]
     fallos := 0
     for caso in casos {
         try {
@@ -185,4 +192,22 @@ CasoMatrizWpfDP(modo) {
         GoldTablaDP(matriz)
     else
         EsperarErrorDP("asercion", () => GoldTablaDP(matriz))
+}
+
+
+CasoSondaListaDP(modo) {
+    u := UnicodeDP()
+    matriz := [[1, 1, "Final " u], [0, 0, "Fila " u], [1, 0, ""], [0, 1, u]]
+    if modo = "valida" {
+        GoldTablaDP(LectorUiaDP.MatrizSonda2x2(matriz))
+    } else if modo = "duplicada" {
+        matriz[4] := [1, 0, u]
+        EsperarErrorDP("coordenada-duplicada", () => LectorUiaDP.MatrizSonda2x2(matriz))
+    } else if modo = "omitida" {
+        matriz.Pop()
+        EsperarErrorDP("matriz-incompleta", () => LectorUiaDP.MatrizSonda2x2(matriz))
+    } else {
+        matriz[4] := [2, 1, u]
+        EsperarErrorDP("celda-invalida", () => LectorUiaDP.MatrizSonda2x2(matriz))
+    }
 }

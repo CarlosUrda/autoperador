@@ -7,6 +7,7 @@ class LectorUiaDP {
         10002, "{a94cd8b1-0844-4cd6-9d2d-640537ab39e9}", ; Value
         10005, "{619be086-1f4e-4ee4-bafa-210128738730}", ; ExpandCollapse
         10006, "{414c3cdc-856b-4f5b-8538-3131c6302550}", ; Grid
+        10007, "{78f8ef57-66c3-4e09-bd7c-e79b2004894d}", ; GridItem
         10010, "{a8efa66a-0fda-421a-9194-38021f3578ea}", ; SelectionItem
         10014, "{32eba289-3583-42c9-9c59-3b6d9a1e9b6a}") ; Text
 
@@ -64,10 +65,21 @@ class LectorUiaDP {
     }
 
     LeerSoloTabla(destino, clase, id) {
+        if !(id is String) || StrLen(id) < 1 || StrLen(id) > 128
+            throw LecturaError("selector-tabla-invalido")
+        return this.LeerSoloControl(destino, clase, el => this.TablaIdentificada(el, id))
+    }
+
+    TablaIdentificada(el, id) {
+        if StrCompare(this.Cadena(el, 29), id, true) != 0
+            throw LecturaError("identidad-control-no-acreditada")
+        return this.Tabla(el)
+    }
+
+    LeerSoloControl(destino, clase, lectura) {
         ContratoLectura.ValidarDestino(destino)
         if !(clase is String) || StrLen(clase) < 1 || StrLen(clase) > 128
-            || !(id is String) || StrLen(id) < 1 || StrLen(id) > 128
-            throw LecturaError("selector-tabla-invalido")
+            throw LecturaError("selector-control-invalido")
         ident := IdentidadDP(destino)
         hwnd := ident.Resolver()
         this.pid := destino["pid"], this.total := 0
@@ -79,12 +91,10 @@ class LectorUiaDP {
             ComCall(14, this.uia, "Ptr*", this.walker)
             if !this.walker.Ptr
                 throw LecturaError("uia-sin-visor")
-            fase := "buscar-tabla"
-            el := this.Buscar(raiz, Map("tabla", clase))["tabla"]
-            if StrCompare(this.Cadena(el, 29), id, true) != 0
-                throw LecturaError("identidad-control-no-acreditada")
-            fase := "leer-tabla"
-            matriz := this.Tabla(el)
+            fase := "buscar-control-focal"
+            el := this.Buscar(raiz, Map("focal", clase))["focal"]
+            fase := "leer-control-focal"
+            resultado := lectura.Call(el)
         } catch OSError as e {
             ident.Comprobar(hwnd)
             if (e.Number & 0xFFFFFFFF) = 0x80040201
@@ -94,7 +104,7 @@ class LectorUiaDP {
         ident.Comprobar(hwnd)
         if ident.Resolver() != hwnd
             throw LecturaError("ventana-cambiada")
-        return matriz
+        return resultado
     }
 
     VerificarPid(el) {
@@ -260,6 +270,84 @@ class LectorUiaDP {
         ; valores numéricos de punteros. Este bloque no cambia el error.
         try detalle .= "; clase=" this.Cadena(el, 30) "; tipo=" this.Entero(el, 21)
         return detalle
+    }
+
+    ; Experimento con el único ListView sintético 2x2. Esta ruta no se usa
+    ; como fallback en Tabla() ni convierte un subconjunto en una matriz.
+    SondearListaClasica(lista) {
+        walkerAnterior := this.walker, this.walker := ComValue(13, 0)
+        obs := Map("nodos", 0, "anuncian_griditem", 0, "griditem_tipado", 0,
+            "griditem_no_disponible", Map(), "celdas_inequivocas", 0)
+        celdas := []
+        try {
+            ComCall(16, this.uia, "Ptr*", this.walker) ; RawViewWalker
+            if !this.walker.Ptr
+                throw LecturaError("vista-raw-no-disponible")
+            pendientes := this.Hijos(lista)
+            while pendientes.Length {
+                elemento := pendientes.Pop()
+                obs["nodos"] += 1
+                if obs["nodos"] > ContratoLectura.MaxControles
+                    throw LecturaError("limite-controles")
+                for hijo in this.Hijos(elemento)
+                    pendientes.Push(hijo)
+                if this.AnuncioPatron(elemento, 30029) = "si"
+                    obs["anuncian_griditem"] += 1
+                guid := Buffer(16)
+                DllCall("Ole32\CLSIDFromString", "Str", LectorUiaDP.IID[10007], "Ptr", guid, "HRESULT")
+                item := ComValue(13, 0)
+                hr := ComCall(14, elemento, "Int", 10007, "Ptr", guid, "Ptr*", item, "Int")
+                if !item.Ptr || hr < 0 {
+                    k := LectorUiaDP.EstadoConsultaPatron(hr, item.Ptr)
+                    obs["griditem_no_disponible"][k] := obs["griditem_no_disponible"].Get(k, 0) + 1
+                    continue
+                }
+                obs["griditem_tipado"] += 1
+                matriz := ComValue(13, 0)
+                ComCall(3, item, "Ptr*", matriz) ; CurrentContainingGrid
+                if !matriz.Ptr
+                    throw LecturaError("griditem-sin-matriz")
+                this.VerificarPid(matriz)
+                igual := 0
+                ComCall(3, this.uia, "Ptr", lista, "Ptr", matriz, "Int*", &igual)
+                if !igual || this.Entero(item, 6) != 1 || this.Entero(item, 7) != 1
+                    throw LecturaError("griditem-matriz-o-extension-no-acreditada")
+                f := this.Entero(item, 4), c := this.Entero(item, 5)
+                if f < 0 || f >= 2 || c < 0 || c >= 2 || celdas.Length >= 4
+                    throw LecturaError("griditem-posicion-incompatible")
+                ; Sólo Value tipado, sin Name ni descripción MSAA.
+                valor := this.LeerCadena(this.Patron(elemento, 10002), 4, true)
+                celdas.Push([f, c, valor])
+                obs["celdas_inequivocas"] += 1
+            }
+        } catch LecturaError as errorSondaDP {
+            obs["rechazo"] := errorSondaDP.Message
+            obs["detalle"] := String(errorSondaDP.Extra)
+            throw LecturaError("lista-clasica-no-acreditada", JsonDP(obs))
+        } finally this.walker := walkerAnterior
+        try resultado := LectorUiaDP.MatrizSonda2x2(celdas)
+        catch LecturaError as errorMatrizDP {
+            obs["rechazo"] := errorMatrizDP.Message
+            throw LecturaError("lista-clasica-no-acreditada", JsonDP(obs))
+        }
+        return Map("tabla", resultado, "diagnostico", obs)
+    }
+
+    static MatrizSonda2x2(celdas) {
+        if !(celdas is Array) || celdas.Length != 4
+            throw LecturaError("matriz-incompleta")
+        vistos := Map(), filas := [[0, 0], [0, 0]]
+        for x in celdas {
+            if !(x is Array) || x.Length != 3 || !(x[1] is Integer) || !(x[2] is Integer)
+                || !(x[3] is String) || x[1] < 0 || x[1] > 1 || x[2] < 0 || x[2] > 1
+                throw LecturaError("celda-invalida")
+            k := 2*x[1] + x[2]
+            if vistos.Has(k)
+                throw LecturaError("coordenada-duplicada")
+            vistos[k] := true
+            filas[x[1]+1][x[2]+1] := x[3]
+        }
+        return Map("filas", filas, "columnas", 2)
     }
 
     Arbol(el) {

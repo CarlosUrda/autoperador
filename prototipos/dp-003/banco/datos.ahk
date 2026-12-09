@@ -58,7 +58,7 @@ GoldDP(r, largo) {
         && p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
     ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
     ; en la comparación: el resultado conserva literal del proveedor.
-    AfirmarDP(d["texto"] is String && StrCompare(CanonTextoDP(d["texto"]), CanonTextoDP(largo), true) = 0, "texto-integro")
+    GoldTextoDP(d["texto"], largo)
 }
 
 GoldTablaDP(t) {
@@ -74,3 +74,5 @@ GoldTablaDP(t) {
     AfirmarDP(t["filas"][1][1] == "Fila " u && t["filas"][1][2] == u, "orden-fila")
     AfirmarDP(t["filas"][2][1] == "" && t["filas"][2][2] == "Final " u, "vacio")
 }
+
+GoldTextoDP(texto, largo) => AfirmarDP(texto is String && StrCompare(CanonTextoDP(texto), CanonTextoDP(largo), true) = 0, "texto-integro")
