@@ -37,7 +37,11 @@ convertirse en ejecución exitosa.
 
 El registro esperado contiene record_id único dentro del lote, origen, trabajo,
 intervalo explícito de inicio permitido y pares textuales opcionales (sin semántica
-operativa). Duplicados exactos se consolidan; definiciones distintas de un mismo
+operativa). Los valores se conservan literalmente, incluso vacíos, con espacios o
+con caracteres suplementarios. Deben contener sólo escalares Unicode: se rechazan
+los sustitutos U+D800–U+DFFF, aislados o en pares. Así un escalar suplementario
+no puede compartir representación canónica JSON con un par explícito de sustitutos.
+No se recorta ni normaliza el texto. Duplicados exactos se consolidan; definiciones distintas de un mismo
 record_id son error de contrato. Esta entrega no define el formato de una futura
 hoja ni el origen real de esos registros.
 

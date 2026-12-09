@@ -119,6 +119,8 @@ class Expected:
             if type(pair) is not tuple or len(pair) != 2 or type(pair[1]) is not str:
                 raise ContractError("fields: pares nombre y texto")
             identifier(pair[0], "fields.name")
+            if any(0xD800 <= ord(char) <= 0xDFFF for char in pair[1]):
+                raise ContractError("fields.value: se requieren escalares Unicode")
         if len(dict(self.fields)) != len(self.fields):
             raise ContractError("nombres de campos duplicados")
         object.__setattr__(self, "fields", tuple(sorted(self.fields)))

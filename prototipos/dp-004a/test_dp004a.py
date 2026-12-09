@@ -178,6 +178,28 @@ class DP004ATest(unittest.TestCase):
         self.assertEqual(a, b)
         self.assertNotEqual(a[0].proposal_id, self.positive.proposal_id)
 
+    def test_unicode_surrogates_rejected_before_proposal_identity(self):
+        for value in ("\ud83d\ude00", "\ud800", "\udfff", "a\ud800b"):
+            with self.subTest(value=ascii(value)), self.assertRaises(ContractError):
+                replace(self.row, fields=(("texto", value),))
+
+    def test_unicode_scalar_values_preserved_without_trimming(self):
+        identities = set()
+        for value in ("\U0001f600", "\U0001f601", "", "  ", " \U0001f600\t", "á", "a\u0301"):
+            with self.subTest(value=value):
+                row = replace(self.row, fields=(("texto", value),))
+                p, = reconcile([self.obs], [row], EXACT)
+                self.assertEqual(p.outcome, Outcome.UNIQUE)
+                self.assertEqual(p.candidates[0].fields, (("texto", value),))
+                self.assertEqual(reconcile([self.obs, self.obs], [row, row], EXACT), (p,))
+                self.assertNotIn(p.proposal_id, identities)
+                identities.add(p.proposal_id)
+
+    def test_demo_identity_unchanged(self):
+        p, = demo()
+        self.assertEqual(p.proposal_id,
+                         "9031841d8a6ef7110b2e17a0981ac7f164516df8cf493a300f338207fb84a300")
+
     def test_empty_batch_is_empty_and_models_are_frozen(self):
         self.assertEqual(reconcile([], [self.row], EXACT), ())
         with self.assertRaises(FrozenInstanceError):
