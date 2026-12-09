@@ -28,14 +28,18 @@ FixtureDP(titulo, modo, u, largo) {
     w := Gui(, titulo)
     w.OnEvent("Close", (*) => ExitApp(0))
     w.Add("Text", , "Datos de prueba sintéticos")
-    tab := w.Add("Tab3", "w410", ["Resumen " u, "Detalle " u])
-    tab.Choose(2)
-    tab.UseTab()
-    tree := w.Add("TreeView", "w410 r5")
-    r := tree.Add("Raíz " u, , "Expand")
-    tree.Add("Hijo " u, r)
-    tree.Modify(r, "Expand")
-    tree.Add("Otra " u)
+    if modo = "arbol-focal" || modo = "arbol-plegado" {
+        AgregarArbolFocalDP(w, u, modo = "arbol-plegado", true)
+        w.Show("NA AutoSize")
+        return w
+    }
+    if modo = "pestanas-focal" || modo = "pestanas-otra-seleccion" {
+        AgregarPestanasFocalDP(w, u, modo = "pestanas-otra-seleccion" ? 1 : 2, true)
+        w.Show("NA AutoSize")
+        return w
+    }
+    AgregarPestanasFocalDP(w, u, 2)
+    AgregarArbolFocalDP(w, u)
     list := w.Add("ListView", "Report w410 r5", ["Nombre", "Valor"])
     list.Add(, "Fila " u, u)
     list.Add(, "", "Final " u)
@@ -80,4 +84,28 @@ FixtureDP(titulo, modo, u, largo) {
     ; materializar controles, a diferencia de ocultar toda la ventana.
     w.Show("NA AutoSize")
     return w
+}
+
+
+AgregarArbolFocalDP(w, u, plegado := false, comprobar := false) {
+    controlArbol := w.Add("TreeView", "w410 r5")
+    raizArbol := plegado ? controlArbol.Add("Raíz " u) : controlArbol.Add("Raíz " u, , "Expand")
+    controlArbol.Add("Hijo " u, raizArbol)
+    controlArbol.Modify(raizArbol, plegado ? "-Expand" : "Expand")
+    controlArbol.Add("Otra " u)
+    if comprobar {
+        ; TVM_GETITEMSTATE con TVIS_EXPANDED, sólo en el proceso dueño.
+        estado := DllCall("User32\SendMessageW", "Ptr", controlArbol.Hwnd,
+            "UInt", 0x1127, "Ptr", raizArbol, "Ptr", 0x20, "Ptr")
+        if ((estado & 0x20) != 0) = plegado
+            throw Error("fixture-estado-rama-no-acreditado")
+    }
+}
+
+AgregarPestanasFocalDP(w, u, seleccion, comprobar := false) {
+    controlTab := w.Add("Tab3", "w410", ["Resumen " u, "Detalle " u])
+    controlTab.Choose(seleccion)
+    if comprobar && controlTab.Value != seleccion
+        throw Error("fixture-seleccion-pestana-no-acreditada")
+    controlTab.UseTab()
 }

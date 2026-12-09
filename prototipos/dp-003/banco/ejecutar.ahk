@@ -12,11 +12,13 @@
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto" || modo = "wm-texto-positivos" || modo = "tom-clasico")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto|wm-texto-positivos|tom-clasico]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto" || modo = "wm-texto-positivos" || modo = "tom-clasico" || modo = "arbol-focal" || modo = "pestanas-focal")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto|wm-texto-positivos|tom-clasico|arbol-focal|pestanas-focal]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
+    if modo = "arbol-focal" || modo = "pestanas-focal"
+        EjecutarFocalClasicoDP(modo)
     if modo = "tom-clasico" {
         RegresionesTomDP()
         EscenarioDP("tom-clasico", "")
@@ -94,6 +96,24 @@ try {
         try OutputDebug(registro)
     }
     ExitApp(1)
+}
+
+EjecutarFocalClasicoDP(modo) {
+    arbol := modo = "arbol-focal"
+    RegresionesFocalClasicoDP(arbol)
+    negativo := arbol ? ["arbol-plegado", "rama-no-accesible"]
+        : ["pestanas-otra-seleccion", "pestanas-seleccion-alterada"]
+    fallos := 0
+    for casoFocal in [[modo, ""], negativo] {
+        try EscenarioDP(casoFocal[1], casoFocal[2])
+        catch as falloFocal {
+            fallos += 1
+            FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", casoFocal[1],
+                "codigo", falloFocal.Message, "detalle", String(falloFocal.Extra))) "`n", "**", "UTF-8-RAW")
+        }
+    }
+    if fallos
+        throw LecturaError("focal-clasico-no-acreditado", modo ":" fallos)
 }
 
 class BackendModeloDP {

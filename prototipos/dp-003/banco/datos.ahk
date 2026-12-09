@@ -36,11 +36,19 @@ ListaGoldDP(lista, longitud, nombre) {
 }
 
 GoldDP(r, largo) {
-    u := UnicodeDP()
     AfirmarDP(r is Map && r.Has("datos"), "resultado")
     d := r["datos"]
     CamposGoldDP(d, ["arbol", "tabla", "pestanas", "texto"], "datos")
-    a := d["arbol"]
+    GoldArbolDP(d["arbol"])
+    GoldTablaDP(d["tabla"])
+    GoldPestanasDP(d["pestanas"])
+    ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
+    ; en la comparación: el resultado conserva literal del proveedor.
+    GoldTextoDP(d["texto"], largo)
+}
+
+GoldArbolDP(a) {
+    u := UnicodeDP()
     ListaGoldDP(a, 3, "nodos")
     for nodo in a {
         CamposGoldDP(nodo, ["padre", "nivel", "texto"], "nodo")
@@ -49,16 +57,15 @@ GoldDP(r, largo) {
     AfirmarDP(a[1]["padre"] = 0 && a[1]["nivel"] = 0 && a[1]["texto"] == "Raíz " u, "raiz")
     AfirmarDP(a[2]["padre"] = 1 && a[2]["nivel"] = 1 && a[2]["texto"] == "Hijo " u, "hijo")
     AfirmarDP(a[3]["padre"] = 0 && a[3]["nivel"] = 0 && a[3]["texto"] == "Otra " u, "hermano")
-    GoldTablaDP(d["tabla"])
-    p := d["pestanas"]
+}
+
+GoldPestanasDP(p, seleccionEsperada := 2) {
+    u := UnicodeDP()
     CamposGoldDP(p, ["nombres", "seleccion"], "pestanas")
     ListaGoldDP(p["nombres"], 2, "nombres")
-    AfirmarDP(p["seleccion"] is Integer && p["seleccion"] = 2, "seleccion")
+    AfirmarDP(p["seleccion"] is Integer && p["seleccion"] = seleccionEsperada, "seleccion")
     AfirmarDP(p["nombres"][1] is String && p["nombres"][2] is String
         && p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
-    ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
-    ; en la comparación: el resultado conserva literal del proveedor.
-    GoldTextoDP(d["texto"], largo)
 }
 
 GoldTablaDP(t) {

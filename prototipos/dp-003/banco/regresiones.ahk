@@ -256,3 +256,29 @@ RegresionesTomDP() {
         () => LectorTomSondaDP.ExigirInterfaz("tom-documento-no-disponible", -2147467262, 1))
     FileAppend(JsonDP(Map("estado", "ok", "prueba", "regresiones-tom-clasico", "controles", 6)) "`n", "*", "UTF-8-RAW")
 }
+
+
+RegresionesFocalClasicoDP(arbol) {
+    u := UnicodeDP()
+    if arbol {
+        a := [Map("padre", 0, "nivel", 0, "texto", "Raíz " u),
+            Map("padre", 1, "nivel", 1, "texto", "Hijo " u),
+            Map("padre", 0, "nivel", 0, "texto", "Otra " u)]
+        GoldArbolDP(a)
+        a[2]["padre"] := 0
+        EsperarErrorDP("asercion", () => GoldArbolDP(a))
+        a[2]["padre"] := 1
+        a[2]["texto"] := "Hijo " SubStr(u, 1, -1)
+        EsperarErrorDP("asercion", () => GoldArbolDP(a))
+    } else {
+        p := Map("nombres", ["Resumen " u, "Detalle " u], "seleccion", 2)
+        GoldPestanasDP(p)
+        p["seleccion"] := 1
+        EsperarErrorDP("asercion", () => GoldPestanasDP(p))
+        p["seleccion"] := 2
+        p["nombres"] := ["Detalle " u, "Resumen " u]
+        EsperarErrorDP("asercion", () => GoldPestanasDP(p))
+    }
+    FileAppend(JsonDP(Map("estado", "ok", "prueba", arbol ? "regresiones-arbol-focal" : "regresiones-pestanas-focal",
+        "controles", 3)) "`n", "*", "UTF-8-RAW")
+}

@@ -35,7 +35,24 @@ try {
     loop n {
         if RelojDP() >= fin
             throw LecturaError("tiempo-agotado")
-        if tom {
+        if modo = "arbol-focal" || modo = "arbol-plegado" {
+            nodosFocal := backend.LeerSoloControl(destino, "SysTreeView32", el => backend.Arbol(el))
+            GoldArbolDP(nodosFocal)
+            if modo = "arbol-plegado"
+                throw LecturaError("negativo-devolvio-exito")
+        } else if modo = "pestanas-focal" || modo = "pestanas-otra-seleccion" {
+            tabsFocal := backend.LeerSoloControl(destino, "SysTabControl32", el => backend.Pestanas(el))
+            if modo = "pestanas-otra-seleccion"
+                GoldPestanasDP(tabsFocal, 1) ; debe diferir sólo la selección
+            try GoldPestanasDP(tabsFocal)
+            catch LecturaError as errorOraculoTabsDP {
+                if modo = "pestanas-otra-seleccion" && errorOraculoTabsDP.Message = "asercion" && errorOraculoTabsDP.Extra = "seleccion"
+                    throw LecturaError("pestanas-seleccion-alterada")
+                throw errorOraculoTabsDP
+            }
+            if modo = "pestanas-otra-seleccion"
+                throw LecturaError("negativo-devolvio-exito")
+        } else if tom {
             historia := backend.Leer(destino)
             marcadorFin := GoldTomDP(historia["texto"], largo)
         } else if wm {
@@ -71,7 +88,14 @@ try {
     resultado := Map("estado", "ok", "modo", modo, "iteraciones", n, "inicio_interno_ms", inicioLectura-inicio,
         "lectura_pared_ms", lectura, "lectura_cpu_ms", post[1]-pre[1], "residente_antes", pre[2],
         "residente_despues", post[2], "pico_residente", post[3])
-    if tom {
+    if modo = "arbol-focal" {
+        resultado["alcance"] := "solo-SysTreeView32"
+        resultado["nodos"] := nodosFocal.Length
+    } else if modo = "pestanas-focal" {
+        resultado["alcance"] := "solo-SysTabControl32"
+        resultado["etiquetas"] := tabsFocal["nombres"].Length
+        resultado["seleccion"] := tabsFocal["seleccion"]
+    } else if tom {
         resultado["alcance"] := "solo-TOM-OBJID_NATIVEOM"
         resultado["longitud_bstr_utf16"] := StrLen(historia["texto"])
         resultado["longitud_historia"] := historia["longitud_historia"]

@@ -123,3 +123,12 @@ En el comando de Windows usar exclusivamente `$modo='tom-clasico'`. Se reutiliza
 La ventana y el único hijo Unicode se cotejan con PID, hilo, título y creación, antes de consultar, durante la lectura y al retornar. Sólo se opera sobre un rango, no sobre la selección del usuario. La sonda pide el texto plano completo de la historia activa según sus límites y vuelve a cotejarlos. Comprueba longitud del BSTR, ausencia de NUL interior y oráculo largo completo. Tal como documenta [ITextRange::GetText](https://learn.microsoft.com/en-us/windows/win32/api/tom/nf-tom-itextrange-gettext), sólo se equiparan representaciones de párrafo (CR, CRLF y U+2029 hacia LF). Para esta muestra, que acaba en un testigo no separador, se admite como máximo una marca final [propia de TOM](https://learn.microsoft.com/en-us/windows/win32/api/tom/nn-tom-itextrange) y se informa de si estaba presente. No se suprimen otros caracteres ni se tolera un prefijo. Timeout externo de 6 s para el trabajador, con limpieza del supervisor.
 
 Modo exclusivamente sintético: no prueba RTF íntegro, otras historias, aplicaciones reales, lectura transaccional ni compatibilidad general. No amplía el alcance de WM_GETTEXT ni implementa fallback. Se verifica por separado de WPF, UIA clásica y ListView.
+
+## Ensayos clásicos independientes de árbol y pestañas
+
+Usar `arbol-focal` y `pestanas-focal` como dos invocaciones distintas. Cada modo usa sólo el control sintético correspondiente, el lector real de ese control y el mismo oráculo estructural de la integral; no consulta Grid, Rich Edit o el otro control.
+
+- Árbol: tres nodos Unicode en orden, niveles y parentescos exactos. El negativo contiene la región plegada desde el fixture y se espera `rama-no-accesible`; el lector no expande nada. Un error ajeno no cuenta como negativo satisfactorio.
+- Pestañas: dos cabeceras Unicode en orden, selección única y posición 2. El negativo exige que la posición sea realmente 1, con las etiquetas correctas; luego rechaza el resultado respecto del oráculo de posición 2.
+
+Cada modo realiza tres verificaciones focales modeladas, un positivo y su negativo nativo. Debe devolver marcador exacto y salida 0. No representa 100 lecturas ni una integral conjunta. La identidad, el watchdog externo y la limpieza por HANDLE/Job se conservan. No incluye Text moderna ni amplía la compatibilidad con SysListView32.

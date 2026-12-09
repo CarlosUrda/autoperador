@@ -79,3 +79,8 @@ La corrección separa `ReservarTexto`, evita la colisión, conserva `#Warn` y a�
 - `tom-clasico`: seis comprobaciones focales modeladas y una consulta nativa del fixture largo existente. IDispatch publicado, QueryInterface tipado y lectura del rango completo, o rechazo explícito. No es un fallback ni altera el proveedor.
 - ABI e IID contrastados estáticamente con el SDK de Microsoft. `git diff --check` correcto. No se ejecutó Wine fuera del aislamiento ni se accedió a Windows; seis comprobaciones y disponibilidad/integridad TOM pendientes de ese contraste.
 - Para SysListView32 se mantiene la decisión de no añadir un adaptador bajo la evidencia disponible: el proveedor observado no da Grid ni celdas GridItem, MSAA no conserva coordenadas y vacíos inequívocos, y el mensaje de extracción de subelementos no dispone de marshalling automático. Sólo considerar otro proveedor público completo o una interfaz cooperativa autorizada; no ensayar accesos externos a memoria.
+
+## Árbol y pestañas: cierre focal de evidencia pendiente
+
+- Según la matriz de la PR, SysTreeView32 retornó en Windows antes del fallo de Grid, sin alcanzar el oráculo, y SysTabControl32 no llegó a leerse. Se añaden modos independientes reutilizando el extractor sin cambios y el oráculo compartido. Los negativos se preparan en el fixture; no se amplían los permisos del lector.
+- Validadas estáticamente la separación por control, las guardas compartidas, la identidad y los cambios de oráculo; `git diff --check` correcto. No se repitieron WPF, Rich Edit/WM/TOM, SysListView32 ni la integral. Los seis controles modelados y los cuatro escenarios focales requieren Windows de prueba para este HEAD. No se repite Wine fuera del aislamiento.
