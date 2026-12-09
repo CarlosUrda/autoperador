@@ -36,9 +36,16 @@ FixtureDP(titulo, modo, u, largo) {
     tree.Add("Hijo " u, r)
     tree.Modify(r, "Expand")
     tree.Add("Otra " u)
-    list := w.Add("ListView", "w410 r5", ["Nombre", "Valor"])
+    list := w.Add("ListView", "Report w410 r5", ["Nombre", "Valor"])
     list.Add(, "Fila " u, u)
     list.Add(, "", "Final " u)
+    ; Acreditación interna del fixture. No se envían mensajes a otro proceso.
+    estiloTabla := DllCall("User32\GetWindowLongPtrW", "Ptr", list.Hwnd, "Int", -16, "Ptr")
+    if (estiloTabla & 0x3) != 0x1 || list.GetCount() != 2 || list.GetCount("Column") != 2
+        throw Error("tabla-local-no-esta-en-modo-informe-o-dimensiones")
+    if list.GetText(1, 1) !== "Fila " u || list.GetText(1, 2) !== u
+        || list.GetText(2, 1) !== "" || list.GetText(2, 2) !== "Final " u
+        throw Error("tabla-local-no-integra")
     if modo = "sin-patron" {
         w.Add("Button", "w410", "Control sin patrón de edición")
     } else if modo != "ausente" {

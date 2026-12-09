@@ -163,14 +163,13 @@ class LectorUiaDP {
         hr := ComCall(14, el, "Int", tipo, "Ptr", guid.Ptr, "Ptr*", p, "Int")
         try ContratoLectura.ComprobarPatron(hr, p.Ptr, tipo)
         catch LecturaError as e {
-            if tipo != 10014
+            if tipo != 10014 && tipo != 10006 && tipo != 10002
                 throw e
-            ; Todos los datos son metadatos: no incluir nombre de ventana,
-            ; proveedor (puede contener rutas) ni texto. Nunca aceptar por
-            ; el mero anuncio de la propiedad o por el puntero sin tipar.
-            try detalle := this.DiagnosticoText(el, hr, p.Ptr)
+            ; Diagnóstico únicamente. No se acepta un puntero sin tipar ni
+            ; otro patrón como prueba de una interfaz o matriz completa.
+            try detalle := this.DiagnosticoPatron(el, tipo, hr, p.Ptr)
             catch
-                detalle := "10014; tipado=" Format("{:08X}", hr & 0xFFFFFFFF)
+                detalle := tipo "; tipado=" LectorUiaDP.EstadoConsultaPatron(hr, p.Ptr)
             throw LecturaError(e.Message, detalle)
         }
         return p
@@ -184,17 +183,44 @@ class LectorUiaDP {
         return valor = -1 ? "si" : valor = 0 ? "no" : "invalido"
     }
 
-    DiagnosticoText(el, hr, tipado) {
+    static EstadoConsultaPatron(hr, puntero) => Format("{:08X}/{}", hr & 0xFFFFFFFF, puntero ? 1 : 0)
+
+    static PropiedadesDiagnostico(tipo) {
+        switch tipo {
+            case 10006: return Map("Grid", 30030, "Table", 30038, "MultipleView", 30032,
+                "Scroll", 30034, "LegacyIAccessible", 30090)
+            case 10002: return Map("Value", 30043, "LegacyIAccessible", 30090)
+            case 10014: return Map("Text", 30040)
+            default: throw LecturaError("patron-diagnostico-no-admitido", tipo)
+        }
+    }
+
+    AnuncioPatron(el, propiedad) {
         v := Buffer(24, 0)
         try {
-            hp := ComCall(11, el, "Int", 30040, "Int", 1, "Ptr", v.Ptr, "Int")
-            anuncio := LectorUiaDP.EstadoAnuncioText(hp, NumGet(v, 0, "UShort"), NumGet(v, 8, "Short"))
+            hp := ComCall(11, el, "Int", propiedad, "Int", 1, "Ptr", v.Ptr, "Int")
+            return LectorUiaDP.EstadoAnuncioText(hp, NumGet(v, 0, "UShort"), NumGet(v, 8, "Short"))
         } finally DllCall("OleAut32\VariantClear", "Ptr", v.Ptr, "HRESULT")
+    }
+
+    DiagnosticoPatron(el, tipo, hr, tipado) {
+        detalle := tipo "; tipado=" LectorUiaDP.EstadoConsultaPatron(hr, tipado)
+        ; Consultar el mismo ID sin tipar, sólo para saber si el proveedor
+        ; devuelve un objeto; nunca se usa su puntero para obtener datos.
         sinTipo := ComValue(13, 0)
-        hb := ComCall(16, el, "Int", 10014, "Ptr*", sinTipo, "Int")
-        return Format("10014; clase={}; tipo={}; anuncia={}; tipado={:08X}/{}; no-tipado={:08X}/{}",
-            this.Cadena(el, 30), this.Entero(el, 21), anuncio,
-            hr & 0xFFFFFFFF, tipado ? 1 : 0, hb & 0xFFFFFFFF, sinTipo.Ptr ? 1 : 0)
+        try {
+            hb := ComCall(16, el, "Int", tipo, "Ptr*", sinTipo, "Int")
+            detalle .= "; no-tipado=" LectorUiaDP.EstadoConsultaPatron(hb, sinTipo.Ptr)
+        }
+        for nombre, id in LectorUiaDP.PropiedadesDiagnostico(tipo) {
+            estado := "error-consulta"
+            try estado := this.AnuncioPatron(el, id)
+            detalle .= "; " nombre "=" estado
+        }
+        ; Sin nombres de ventanas, texto, descripciones de proveedor ni
+        ; valores numéricos de punteros. Este bloque no cambia el error.
+        try detalle .= "; clase=" this.Cadena(el, 30) "; tipo=" this.Entero(el, 21)
+        return detalle
     }
 
     Arbol(el) {

@@ -29,6 +29,14 @@ Si falla Text, el trabajador devuelve la clase y el tipo UIA, el anuncio Text si
 
 Contraste auxiliar opcional: repetir el comando anterior con `$modo='texto-clasico'`. Selecciona sólo `riched20.dll` / `RichEdit20W`, con las mismas guardas y una única lectura con el oráculo completo. No sustituye a `integral`. Si el fixture local falla, investigar carga/clase/texto. Si el fixture pasa y ninguna consulta devuelve Text, investigar disponibilidad del proveedor. Si se anuncia o aparece sin tipar pero falla la consulta tipada, investigar la adquisición de la interfaz. Si Text pasa pero falla la igualdad, no se acredita la lectura. Acreditar aceptación sólo con salida 0, siete negativos y el normal de 100 iteraciones en Windows nativo.
 
+## Incidencia nativa DP-003: Grid (10006)
+
+En Windows x64, el HEAD `84618b8a47a86b55edb75850e53dc7aea7bc1837` superó Text y avanzó hasta la tabla. El método tipado no entregó Grid; esto no acredita que el elemento no lo anuncie. El fixture fija y comprueba la vista de informe (`LVS_REPORT`), la matriz de 2 × 2 y los cuatro textos locales, incluida la celda vacía. Esta comprobación se limita al proceso propietario; no sustituye la extracción UIA.
+
+En un rechazo de Grid se registran el HRESULT y la presencia de puntero de la consulta tipada y de la consulta sólo diagnóstica, más los anuncios booleanos Grid, Table, MultipleView, Scroll y LegacyIAccessible. Los anuncios se consultan sin valor por defecto. Un resultado sin interfaz, con error o con otras capacidades no habilita una lectura. Si Grid pasa y falla Value en una celda, ese rechazo también discrimina ambas consultas y los anuncios, sin imprimir el contenido. El comando de validación sigue siendo `integral`; el contraste clásico Rich Edit sigue aparte y pendiente.
+
+Microsoft documenta un [proxy nativo de ListView](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-clientsideprovider). El [proxy gestionado de WPF](https://source.dot.net/UIAutomationClientSideProviders/MS/Internal/AutomationProxies/WindowsListView.cs.html) ofrece Grid en vista de detalle; su código no demuestra qué expone el proxy COM efectivo del banco. Su [código de subelementos](https://source.dot.net/UIAutomationClientSideProviders/MS/Internal/AutomationProxies/WindowsListViewSubItem.cs.html) también condiciona Value. No hay un fallback acreditado: Table no sustituye la interfaz Grid usada por el lector; una descripción MSAA de fila no acredita posiciones o celdas vacías; Name puede ser una etiqueta o estar truncado. No se incorpora ninguna de estas rutas ni se accede a memoria remota.
+
 ## Módulos y contrato candidato
 
 | Módulo | Responsabilidad |

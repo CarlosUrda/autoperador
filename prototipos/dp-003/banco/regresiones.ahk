@@ -34,7 +34,12 @@ RegresionesDP() {
             && LectorUiaDP.EstadoAnuncioText(0, 11, 0) == "no"
             && LectorUiaDP.EstadoAnuncioText(0, 11, 1) == "invalido", "variante-booleana")],
         ["texto-anuncio-ausente-o-error", () => AfirmarDP(LectorUiaDP.EstadoAnuncioText(0, 13, -1) == "tipo:13"
-            && LectorUiaDP.EstadoAnuncioText(-2147467263, 11, -1) == "hr:80004001", "diagnostico-ausente-o-error")]]
+            && LectorUiaDP.EstadoAnuncioText(-2147467263, 11, -1) == "hr:80004001", "diagnostico-ausente-o-error")],
+        ["grid-diagnostico-diferencia-hresult-y-puntero", () => CasoDiagnosticoGridDP()],
+        ["grid-ausente-aunque-se-anuncie", () => EsperarErrorDP("patron-no-disponible",
+            () => ContratoLectura.ComprobarPatron(0, 0, 10006))],
+        ["grid-no-admite-puntero-en-error", () => EsperarErrorDP("proveedor-uia",
+            () => ContratoLectura.ComprobarPatron(-2147467262, 1, 10006))]]
     fallos := 0
     for caso in casos {
         try {
@@ -155,4 +160,15 @@ CasoGoldDP(modo) {
             return
     }
     EsperarErrorDP("asercion", () => GoldDP(Map("datos", d), largo))
+}
+
+
+CasoDiagnosticoGridDP() {
+    d := LectorUiaDP.PropiedadesDiagnostico(10006)
+    AfirmarDP(d.Count = 5 && d["Grid"] = 30030 && d["Table"] = 30038
+        && d["MultipleView"] = 30032 && d["Scroll"] = 30034
+        && d["LegacyIAccessible"] = 30090, "propiedades-grid")
+    AfirmarDP(LectorUiaDP.EstadoConsultaPatron(0, 0) == "00000000/0"
+        && LectorUiaDP.EstadoConsultaPatron(0, 256) == "00000000/1"
+        && LectorUiaDP.EstadoConsultaPatron(-2147220988, 0) == "80040204/0", "estados-consulta")
 }
