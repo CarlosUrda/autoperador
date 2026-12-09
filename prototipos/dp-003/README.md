@@ -98,3 +98,18 @@ El banco local verifica su propia matriz de dos filas por dos columnas. El lecto
 [Raw View](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-treeoverview) puede exponer elementos no seleccionados por Control View, pero no garantiza celdas. La coordenada contractual procede de [GridItem](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nn-uiautomationclient-iuiautomationgriditempattern), no de orden de recorrido, geometría, PositionInSet ni texto de la descripción. [ItemContainer](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-implementingitemcontainer) localiza elementos, pero por sí solo no certifica subcolumnas ni totalidad. En [MSAA ListView](https://learn.microsoft.com/en-us/windows/win32/winauto/list-view-control), la descripción concatena columnas posteriores con comas; no es una representación inequívoca de vacíos o valores con comas. No se convierte en matriz.
 
 Ejecutar `texto-clasico` y `lista-clasica` por separado en el nuevo HEAD. La primera no invoca Grid; la segunda no invoca Text. No repetir `grid-wpf` ni presentar un positivo focal como la integral. Si falla el proveedor clásico, no habilitar lectura parcial: una eventual cooperación explícita del proceso propietario necesitaría aprobación separada. No exige ni propone memoria remota, inyección o elevación.
+
+## Ensayo focal `wm-texto`: RichEdit20W plano y acotado
+
+En el comando de Windows, usar `$modo='wm-texto'`. No ejecuta WPF, UIA clásica, SysListView32 ni TOM. Construye sólo controles sintéticos propios y usa el supervisor existente. No está integrado como fallback del lector.
+
+El lector resuelve título exacto, PID, hilo, creación y un único hijo Unicode de clase RichEdit20W. Revalida el control entre mensajes y el destino al terminar. Sólo envía `WM_GETTEXTLENGTH` y `WM_GETTEXT` Unicode mediante [SendMessageTimeoutW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw), con tope de 400 ms por mensaje dentro del presupuesto externo. El sistema transfiere el búfer local; no se pasan mensajes específicos de RichEdit con punteros entre procesos. Bloqueo, timeout, denegación, cambio de identidad, longitud inconsistente, NUL interior o falta de terminador provocan un rechazo. No se toca foco, selección ni portapapeles.
+
+El límite de aceptación de este ensayo es estrictamente inferior a 64.000 unidades UTF-16. No es una afirmación de que cada RichEdit soporte ese máximo ni una solución para textos por encima de 64K. En Windows, comprobar:
+
+- Vacío, Unicode (suplementario y combinante, CR/LF y línea vacía), y caso de 63.999 unidades con testigo final. Comparación exacta, incluidos los saltos de línea, tras cotejo independiente dentro del fixture.
+- La muestra larga anterior se carga íntegra en el fixture y se espera un rechazo de longitud antes de copiar; no se reemplaza por una corta.
+- Ventana destruida antes de resolverla y GUI sintética sin procesar mensajes, dentro de un Job. No se simula destrucción a mitad de una llamada.
+- Ocho comprobaciones modeladas, tres lecturas positivas, tres rechazos dedicados, marcador `prueba=wm-texto` y salida 0. Si Windows devuelve otra representación o una longitud incompatible se mantiene el rechazo; no se acepta un prefijo ni se declara cobertura por encima del límite.
+
+La igualdad de longitud no detecta por sí sola sustituciones concurrentes de igual tamaño: éste es un banco con contenido inmutable y oráculo conocido, no un lector transaccional de aplicaciones arbitrarias. No prueba RTF, objetos incrustados ni destinos con otra sesión o integridad. SysListView32 sigue pendiente. TOM queda como propuesta aparte.

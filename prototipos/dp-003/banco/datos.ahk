@@ -76,3 +76,18 @@ GoldTablaDP(t) {
 }
 
 GoldTextoDP(texto, largo) => AfirmarDP(texto is String && StrCompare(CanonTextoDP(texto), CanonTextoDP(largo), true) = 0, "texto-integro")
+
+EsModoWmDP(modo) => modo = "wm-vacio" || modo = "wm-unicode" || modo = "wm-frontera"
+    || modo = "wm-largo" || modo = "wm-destruida" || modo = "wm-bloqueo"
+
+MuestraWmDP(modo) {
+    if modo = "wm-vacio"
+        return ""
+    if modo = "wm-largo"
+        return MuestraDP()
+    if modo = "wm-frontera" {
+        fin := UnicodeDP() "⟦fin⟧"
+        return StrReplace(Format("{:" (63999-StrLen(fin)) "}", ""), " ", "x") fin
+    }
+    return "Inicio " UnicodeDP() "`r`n`r`nÚltima línea " UnicodeDP()
+}

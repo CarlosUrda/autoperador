@@ -211,3 +211,22 @@ CasoSondaListaDP(modo) {
         EsperarErrorDP("celda-invalida", () => LectorUiaDP.MatrizSonda2x2(matriz))
     }
 }
+
+
+RegresionesWmDP() {
+    b := Buffer(8, 0)
+    NumPut("UShort", 65, "UShort", 66, b)
+    AfirmarDP(LectorWmTextoDP.Integridad(b, 2, 2, 2) == "AB", "wm-exacto")
+    vacio := Buffer(4, 0)
+    AfirmarDP(LectorWmTextoDP.Integridad(vacio, 0, 0, 0) == "", "wm-vacio-acreditado")
+    EsperarErrorDP("wm-longitud-no-coincide", () => LectorWmTextoDP.Integridad(b, 2, 1, 2))
+    EsperarErrorDP("wm-longitud-no-coincide", () => LectorWmTextoDP.Integridad(b, 2, 2, 3))
+    NumPut("UShort", 88, b, 4)
+    EsperarErrorDP("wm-sin-terminador", () => LectorWmTextoDP.Integridad(b, 2, 2, 2))
+    NumPut("UShort", 0, "UShort", 66, "UShort", 0, b)
+    EsperarErrorDP("wm-texto-incompleto", () => LectorWmTextoDP.Integridad(b, 2, 2, 2))
+    EsperarErrorDP("wm-fuera-limite", () => LectorWmTextoDP.ValidarLongitud(64000))
+    AfirmarDP(StrLen(MuestraWmDP("wm-frontera")) = 63999 && StrLen(MuestraWmDP("wm-largo")) > 65536,
+        "wm-fronteras")
+    FileAppend(JsonDP(Map("estado", "ok", "prueba", "regresiones-wm-texto", "controles", 8)) "`n", "*", "UTF-8-RAW")
+}

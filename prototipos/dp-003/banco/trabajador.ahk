@@ -5,6 +5,7 @@
 #Include ../windows/identidad.ahk
 #Include ../windows/procesos.ahk
 #Include ../windows/uia.ahk
+#Include ../windows/wmtexto.ahk
 #Include datos.ahk
 
 if A_Args.Length != 8
@@ -27,12 +28,19 @@ try {
     if modo = "sin-patron"
         selectores["texto"] := "Button"
     largo := MuestraDP()
-    backend := LectorUiaDP(), pre := MedirDP(), inicioLectura := QpcDP()
+    wm := EsModoWmDP(modo)
+    backend := wm ? LectorWmTextoDP() : LectorUiaDP(), pre := MedirDP(), inicioLectura := QpcDP()
     wpf := modo = "grid-wpf" || modo = "grid-wpf-ausente" || modo = "grid-wpf-alterada"
     loop n {
         if RelojDP() >= fin
             throw LecturaError("tiempo-agotado")
-        if modo = "texto-clasico" {
+        if wm {
+            texto := backend.Leer(destino, fin)
+            if modo = "wm-largo" || modo = "wm-destruida" || modo = "wm-bloqueo"
+                throw LecturaError("negativo-devolvio-exito")
+            if StrCompare(texto, MuestraWmDP(modo), true)
+                throw LecturaError("wm-oraculo-no-coincide")
+        } else if modo = "texto-clasico" {
             texto := backend.LeerSoloControl(destino, "RichEdit20W", el => backend.Texto(el))
             GoldTextoDP(texto, largo)
         } else if modo = "lista-clasica" {
@@ -59,7 +67,10 @@ try {
     resultado := Map("estado", "ok", "modo", modo, "iteraciones", n, "inicio_interno_ms", inicioLectura-inicio,
         "lectura_pared_ms", lectura, "lectura_cpu_ms", post[1]-pre[1], "residente_antes", pre[2],
         "residente_despues", post[2], "pico_residente", post[3])
-    if modo = "texto-clasico" {
+    if wm {
+        resultado["alcance"] := "WM_GETTEXT-plano-UTF16-menos-de-64000"
+        resultado["longitud_utf16"] := StrLen(texto)
+    } else if modo = "texto-clasico" {
         resultado["alcance"] := "solo-Text/DocumentRange"
         resultado["longitud_utf16"] := StrLen(texto)
     } else if modo = "lista-clasica" {

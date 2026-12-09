@@ -6,15 +6,32 @@
 #Include ../windows/procesos.ahk
 #Include datos.ahk
 #Include ../windows/uia.ahk
+#Include ../windows/wmtexto.ahk
 #Include regresiones.ahk
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
+    if modo = "wm-texto" {
+        RegresionesWmDP()
+        fallosWmDP := 0
+        for escenarioWmDP in [["wm-vacio", ""], ["wm-unicode", ""], ["wm-frontera", ""],
+            ["wm-largo", "wm-fuera-limite"], ["wm-destruida", "ventana-ausente"],
+            ["wm-bloqueo", "wm-sin-respuesta"]] {
+            try EscenarioDP(escenarioWmDP[1], escenarioWmDP[2])
+            catch as errorWmDP {
+                fallosWmDP += 1
+                FileAppend(JsonDP(Map("estado", "error-escenario", "escenario", escenarioWmDP[1],
+                    "codigo", errorWmDP.Message, "detalle", String(errorWmDP.Extra))) "`n", "**", "UTF-8-RAW")
+            }
+        }
+        if fallosWmDP
+            throw LecturaError("wm-texto-no-acreditado", fallosWmDP)
+    }
     if modo = "grid-wpf" {
         RegresionesDP()
         fallosWpf := 0
@@ -150,7 +167,7 @@ EscenarioDP(modo, esperado, sonda := false) {
         t := QpcDP()
         wpf := modo = "grid-wpf" || modo = "grid-wpf-ausente" || modo = "grid-wpf-alterada"
         fixture := wpf ? FixtureWpfDP(A_ScriptDir "\fixture-wpf.ps1", titulo, modo, listo)
-            : HijoDP(A_ScriptDir "\fixture.ahk", titulo, modo, listo)
+            : HijoDP(A_ScriptDir (EsModoWmDP(modo) ? "\fixture-wm.ahk" : "\fixture.ahk"), titulo, modo, listo)
         if modo = "proceso-cerrado" {
             if !fixture.Espera(4000) || fixture.Resultado()
                 throw LecturaError("fixture-no-cerro")
@@ -164,7 +181,7 @@ EscenarioDP(modo, esperado, sonda := false) {
             }
         }
         inicio := QpcDP(), demoraFixture := inicio-t
-        presupuesto := modo = "bloqueo" ? 1700 : 30000
+        presupuesto := (modo = "bloqueo" || modo = "wm-bloqueo") ? 1700 : 30000
         limite := RelojDP()+presupuesto
         hilo := wpf ? HiloFixtureWpfDP(listo, fixture.pid) : fixture.hilo
         worker := HijoDP(A_ScriptDir "\trabajador.ahk", out, modo, (modo = "normal" && !sonda) || modo = "grid-wpf" ? 100 : 1,
