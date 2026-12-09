@@ -66,3 +66,9 @@ En la ejecución conjunta posterior volvieron a pasar las cinco guardas sintéti
 - Autorizado únicamente como ensayo sintético RichEdit20W plano. El modo `wm-texto` añade ocho comprobaciones modeladas y seis escenarios, usa los mensajes de sistema 000E/000D/000E, conserva supervisor, tiempo externo e identidad y no copia el caso fuera de límite.
 - Comprobadas estáticamente la secuencia de mensajes permitidos, revalidación de identidad, invariantes de separación y `git diff --check`. No se ejecutó Wine fuera del aislamiento ni se accedió a Windows de destino; las ocho comprobaciones y seis escenarios requieren el contraste nativo de este HEAD.
 - Sin volver a ejecutar WPF (evidencia favorable en la PR) o las dos pruebas clásicas que establecieron los límites UIA. Ninguna intervención sobre aplicaciones reales, memoria remota, inyección, elevación, TOM o SysListView32. No acredita texto superior a 64K.
+
+### Contraste nativo y corrección focal de asignación
+
+Carlos ejecutó `c65eb5ca1c60c3af80120fafd9b00a5f39eb7eb2` en Windows: ocho comprobaciones modeladas, tres rechazos correctos (muestra larga, ventana destruida y bloqueo, 405,099 ms con error 1460 en la longitud inicial). Los tres positivos llegaron a la reserva del búfer y fallaron antes de WM_GETTEXT por la variable local `buffer`, que oculta al constructor `Buffer` en AutoHotkey. El resultado integral fue 1 y no acredita esas lecturas.
+
+La corrección separa `ReservarTexto`, evita la colisión, conserva `#Warn` y añade dos comprobaciones del punto real de reserva. No cambian los mensajes, el límite, el oráculo, el fixture, la identidad ni el watchdog. `wm-texto-positivos` ejecuta sólo la nueva comprobación de reserva y los tres casos pendientes; conserva por separado los rechazos ya verificados en el HEAD anterior. La integral original sigue disponible; no se afirma un único ensayo completo en el HEAD corregido. Comprobado estáticamente, pendiente contraste nativo focal.

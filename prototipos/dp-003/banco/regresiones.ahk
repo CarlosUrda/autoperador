@@ -230,3 +230,14 @@ RegresionesWmDP() {
         "wm-fronteras")
     FileAppend(JsonDP(Map("estado", "ok", "prueba", "regresiones-wm-texto", "controles", 8)) "`n", "*", "UTF-8-RAW")
 }
+
+
+RegresionReservaWmDP() {
+    a := LectorWmTextoDP.ReservarTexto(0)
+    z := LectorWmTextoDP.ReservarTexto(63999)
+    AfirmarDP(a.Size = 4 && z.Size = 128002
+        && NumGet(a, 2, "UShort") = 0xFFFF
+        && NumGet(z, z.Size-2, "UShort") = 0xFFFF, "wm-bufer-real-y-testigo")
+    EsperarErrorDP("wm-fuera-limite", () => LectorWmTextoDP.ReservarTexto(64000))
+    FileAppend(JsonDP(Map("estado", "ok", "prueba", "regresion-reserva-wm", "controles", 2)) "`n", "*", "UTF-8-RAW")
+}

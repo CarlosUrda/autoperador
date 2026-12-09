@@ -113,3 +113,5 @@ El límite de aceptación de este ensayo es estrictamente inferior a 64.000 unid
 - Ocho comprobaciones modeladas, tres lecturas positivas, tres rechazos dedicados, marcador `prueba=wm-texto` y salida 0. Si Windows devuelve otra representación o una longitud incompatible se mantiene el rechazo; no se acepta un prefijo ni se declara cobertura por encima del límite.
 
 La igualdad de longitud no detecta por sí sola sustituciones concurrentes de igual tamaño: éste es un banco con contenido inmutable y oráculo conocido, no un lector transaccional de aplicaciones arbitrarias. No prueba RTF, objetos incrustados ni destinos con otra sesión o integridad. SysListView32 sigue pendiente. TOM queda como propuesta aparte.
+
+Tras el fallo de asignación de `c65eb5c`, puede ejecutarse únicamente `wm-texto-positivos` para comprobar los tres casos pendientes y la nueva regresión del búfer. No repite los tres rechazos que ya se observaron en el HEAD anterior, ni equivale a volver a validar la integral.

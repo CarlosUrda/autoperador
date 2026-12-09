@@ -10,14 +10,12 @@ class LectorWmTextoDP {
         raiz := ident.Resolver()
         control := this.ResolverControl(raiz, destino)
         antes := this.Enviar(control, 0x000E, 0, 0, fin, "longitud-inicial") ; WM_GETTEXTLENGTH
-        LectorWmTextoDP.ValidarLongitud(antes)
-        ; Espacio para terminador y una unidad de testigo contra truncado.
-        capacidad := antes + 2
-        buffer := Buffer(2 * capacidad, 0xFF)
+        destinoTexto := LectorWmTextoDP.ReservarTexto(antes)
+        capacidad := destinoTexto.Size // 2
         ident.Comprobar(raiz)
         if this.ResolverControl(raiz, destino) != control
             throw LecturaError("control-wm-cambiado")
-        copiado := this.Enviar(control, 0x000D, capacidad, buffer.Ptr, fin, "texto") ; WM_GETTEXT
+        copiado := this.Enviar(control, 0x000D, capacidad, destinoTexto.Ptr, fin, "texto") ; WM_GETTEXT
         ident.Comprobar(raiz)
         if this.ResolverControl(raiz, destino) != control
             throw LecturaError("control-wm-cambiado")
@@ -25,7 +23,7 @@ class LectorWmTextoDP {
         ident.Comprobar(raiz)
         if ident.Resolver() != raiz || this.ResolverControl(raiz, destino) != control
             throw LecturaError("control-wm-cambiado")
-        return LectorWmTextoDP.Integridad(buffer, antes, copiado, despues)
+        return LectorWmTextoDP.Integridad(destinoTexto, antes, copiado, despues)
     }
 
     ResolverControl(raiz, destino) {
@@ -84,16 +82,23 @@ class LectorWmTextoDP {
             throw LecturaError("wm-fuera-limite")
     }
 
-    static Integridad(buffer, antes, copiado, despues) {
+    static ReservarTexto(n) {
+        this.ValidarLongitud(n)
+        ; Terminador más una unidad de testigo. No llamar "buffer" a la
+        ; variable local: AutoHotkey no distingue mayúsculas de minúsculas.
+        return Buffer(2 * (n + 2), 0xFF)
+    }
+
+    static Integridad(destinoTexto, antes, copiado, despues) {
         this.ValidarLongitud(antes)
-        if antes != despues || copiado != antes || 2 * (copiado + 1) > buffer.Size
+        if antes != despues || copiado != antes || 2 * (copiado + 1) > destinoTexto.Size
             throw LecturaError("wm-longitud-no-coincide")
-        if NumGet(buffer, 2 * copiado, "UShort") != 0
+        if NumGet(destinoTexto, 2 * copiado, "UShort") != 0
             throw LecturaError("wm-sin-terminador")
         loop copiado
-            if NumGet(buffer, 2 * (A_Index - 1), "UShort") = 0
+            if NumGet(destinoTexto, 2 * (A_Index - 1), "UShort") = 0
                 throw LecturaError("wm-texto-incompleto")
-        texto := copiado ? StrGet(buffer, copiado, "UTF-16") : ""
+        texto := copiado ? StrGet(destinoTexto, copiado, "UTF-16") : ""
         if StrLen(texto) != copiado
             throw LecturaError("wm-texto-incompleto")
         return texto

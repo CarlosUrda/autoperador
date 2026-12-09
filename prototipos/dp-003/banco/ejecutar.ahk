@@ -11,17 +11,21 @@
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto" || modo = "wm-texto-positivos")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto|wm-texto-positivos]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
-    if modo = "wm-texto" {
-        RegresionesWmDP()
+    if modo = "wm-texto" || modo = "wm-texto-positivos" {
+        if modo = "wm-texto"
+            RegresionesWmDP()
+        RegresionReservaWmDP()
         fallosWmDP := 0
-        for escenarioWmDP in [["wm-vacio", ""], ["wm-unicode", ""], ["wm-frontera", ""],
-            ["wm-largo", "wm-fuera-limite"], ["wm-destruida", "ventana-ausente"],
-            ["wm-bloqueo", "wm-sin-respuesta"]] {
+        escenariosWmDP := [["wm-vacio", ""], ["wm-unicode", ""], ["wm-frontera", ""]]
+        if modo = "wm-texto"
+            escenariosWmDP.Push(["wm-largo", "wm-fuera-limite"],
+                ["wm-destruida", "ventana-ausente"], ["wm-bloqueo", "wm-sin-respuesta"])
+        for escenarioWmDP in escenariosWmDP {
             try EscenarioDP(escenarioWmDP[1], escenarioWmDP[2])
             catch as errorWmDP {
                 fallosWmDP += 1
