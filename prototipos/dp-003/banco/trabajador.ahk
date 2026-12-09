@@ -6,6 +6,7 @@
 #Include ../windows/procesos.ahk
 #Include ../windows/uia.ahk
 #Include ../windows/wmtexto.ahk
+#Include ../windows/tomsonda.ahk
 #Include datos.ahk
 
 if A_Args.Length != 8
@@ -28,13 +29,16 @@ try {
     if modo = "sin-patron"
         selectores["texto"] := "Button"
     largo := MuestraDP()
-    wm := EsModoWmDP(modo)
-    backend := wm ? LectorWmTextoDP() : LectorUiaDP(), pre := MedirDP(), inicioLectura := QpcDP()
+    wm := EsModoWmDP(modo), tom := modo = "tom-clasico"
+    backend := tom ? LectorTomSondaDP() : wm ? LectorWmTextoDP() : LectorUiaDP(), pre := MedirDP(), inicioLectura := QpcDP()
     wpf := modo = "grid-wpf" || modo = "grid-wpf-ausente" || modo = "grid-wpf-alterada"
     loop n {
         if RelojDP() >= fin
             throw LecturaError("tiempo-agotado")
-        if wm {
+        if tom {
+            historia := backend.Leer(destino)
+            marcadorFin := GoldTomDP(historia["texto"], largo)
+        } else if wm {
             texto := backend.Leer(destino, fin)
             if modo = "wm-largo" || modo = "wm-destruida" || modo = "wm-bloqueo"
                 throw LecturaError("negativo-devolvio-exito")
@@ -67,7 +71,12 @@ try {
     resultado := Map("estado", "ok", "modo", modo, "iteraciones", n, "inicio_interno_ms", inicioLectura-inicio,
         "lectura_pared_ms", lectura, "lectura_cpu_ms", post[1]-pre[1], "residente_antes", pre[2],
         "residente_despues", post[2], "pico_residente", post[3])
-    if wm {
+    if tom {
+        resultado["alcance"] := "solo-TOM-OBJID_NATIVEOM"
+        resultado["longitud_bstr_utf16"] := StrLen(historia["texto"])
+        resultado["longitud_historia"] := historia["longitud_historia"]
+        resultado["marca_final_tom"] := marcadorFin
+    } else if wm {
         resultado["alcance"] := "WM_GETTEXT-plano-UTF16-menos-de-64000"
         resultado["longitud_utf16"] := StrLen(texto)
     } else if modo = "texto-clasico" {

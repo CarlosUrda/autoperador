@@ -241,3 +241,18 @@ RegresionReservaWmDP() {
     EsperarErrorDP("wm-fuera-limite", () => LectorWmTextoDP.ReservarTexto(64000))
     FileAppend(JsonDP(Map("estado", "ok", "prueba", "regresion-reserva-wm", "controles", 2)) "`n", "*", "UTF-8-RAW")
 }
+
+
+RegresionesTomDP() {
+    s := MuestraDP()
+    AfirmarDP(StrLen(s) > 65536 && GoldTomDP(s, s) = 0, "tom-muestra-larga")
+    conMarca := StrReplace(s, "`r`n", Chr(0x2029)) Chr(0x2029)
+    AfirmarDP(GoldTomDP(conMarca, s) = 1, "tom-marca-final-documentada")
+    EsperarErrorDP("tom-oraculo-no-coincide", () => GoldTomDP(SubStr(s, 1, -3), s))
+    EsperarErrorDP("tom-oraculo-no-coincide", () => GoldTomDP(s "`n`n", s))
+    EsperarErrorDP("tom-nativeom-no-disponible",
+        () => LectorTomSondaDP.ExigirInterfaz("tom-nativeom-no-disponible", 0, 0))
+    EsperarErrorDP("tom-documento-no-disponible",
+        () => LectorTomSondaDP.ExigirInterfaz("tom-documento-no-disponible", -2147467262, 1))
+    FileAppend(JsonDP(Map("estado", "ok", "prueba", "regresiones-tom-clasico", "controles", 6)) "`n", "*", "UTF-8-RAW")
+}

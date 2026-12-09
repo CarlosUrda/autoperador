@@ -91,3 +91,17 @@ MuestraWmDP(modo) {
     }
     return "Inicio " UnicodeDP() "`r`n`r`nÚltima línea " UnicodeDP()
 }
+
+
+GoldTomDP(texto, esperado) {
+    ; Sólo equivalencias de marca de párrafo según TOM. La muestra acaba en
+    ; un testigo no separador: aceptar, como mucho, la marca final de historia.
+    canonTom(v) => CanonTextoDP(StrReplace(v, Chr(0x2029), "`n"))
+    observado := canonTom(texto), objetivo := canonTom(esperado)
+    if StrCompare(observado, objetivo, true) = 0
+        return 0
+    if StrCompare(observado, objetivo "`n", true) = 0
+        return 1
+    throw LecturaError("tom-oraculo-no-coincide",
+        "unidades_observadas=" StrLen(observado) "; unidades_esperadas=" StrLen(objetivo))
+}

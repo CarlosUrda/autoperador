@@ -7,15 +7,20 @@
 #Include datos.ahk
 #Include ../windows/uia.ahk
 #Include ../windows/wmtexto.ahk
+#Include ../windows/tomsonda.ahk
 #Include regresiones.ahk
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto" || modo = "wm-texto-positivos")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto|wm-texto-positivos]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico" || modo = "grid-wpf" || modo = "lista-clasica" || modo = "wm-texto" || modo = "wm-texto-positivos" || modo = "tom-clasico")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico|grid-wpf|lista-clasica|wm-texto|wm-texto-positivos|tom-clasico]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
+    if modo = "tom-clasico" {
+        RegresionesTomDP()
+        EscenarioDP("tom-clasico", "")
+    }
     if modo = "wm-texto" || modo = "wm-texto-positivos" {
         if modo = "wm-texto"
             RegresionesWmDP()
@@ -171,6 +176,7 @@ EscenarioDP(modo, esperado, sonda := false) {
         t := QpcDP()
         wpf := modo = "grid-wpf" || modo = "grid-wpf-ausente" || modo = "grid-wpf-alterada"
         fixture := wpf ? FixtureWpfDP(A_ScriptDir "\fixture-wpf.ps1", titulo, modo, listo)
+            : modo = "tom-clasico" ? HijoDP(A_ScriptDir "\fixture-wm.ahk", titulo, "wm-largo", listo)
             : HijoDP(A_ScriptDir (EsModoWmDP(modo) ? "\fixture-wm.ahk" : "\fixture.ahk"), titulo, modo, listo)
         if modo = "proceso-cerrado" {
             if !fixture.Espera(4000) || fixture.Resultado()
@@ -185,7 +191,7 @@ EscenarioDP(modo, esperado, sonda := false) {
             }
         }
         inicio := QpcDP(), demoraFixture := inicio-t
-        presupuesto := (modo = "bloqueo" || modo = "wm-bloqueo") ? 1700 : 30000
+        presupuesto := (modo = "bloqueo" || modo = "wm-bloqueo") ? 1700 : modo = "tom-clasico" ? 6000 : 30000
         limite := RelojDP()+presupuesto
         hilo := wpf ? HiloFixtureWpfDP(listo, fixture.pid) : fixture.hilo
         worker := HijoDP(A_ScriptDir "\trabajador.ahk", out, modo, (modo = "normal" && !sonda) || modo = "grid-wpf" ? 100 : 1,
