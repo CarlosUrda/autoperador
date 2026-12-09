@@ -17,7 +17,7 @@ MAX_PAGE_ROWS = 1024
 
 @dataclass(frozen=True, slots=True)
 class Scope:
-    # Conjunto completo del trabajo declarado en la fuente ficticia, no un rango implícito.
+    # Selección funcional; no garantiza aislamiento de identidades.
     source: str
     job: str
 
@@ -66,3 +66,19 @@ class Capture:
     after: Manifest | None
     pages: tuple[Page, ...]
     claims_complete: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Reference:
+    """Universo completo del fixture, declarado por el banco fuera del lector."""
+    identity: str
+    schema: str
+    provenance: str
+    marker: str
+    rows: tuple[tuple, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Closure:
+    origin: Reference
+    destination: Reference

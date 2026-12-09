@@ -1,5 +1,5 @@
 """Contrato cerrado de adquisición ficticia. Ningún efecto, ni siquiera en el fixture."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from domain import ContractError, Expected, Policy, identifier
@@ -10,8 +10,8 @@ from synthetic import instant, normalize
 
 
 from capture_contract import (
-    Capture, DESTINATION, ExpectedRead, Manifest, MAX_PAGES, MAX_PAGE_ROWS, ORIGIN,
-    Page, SCHEMAS, Scope,
+    Capture, Closure, DESTINATION, ExpectedRead, Manifest, MAX_PAGES, MAX_PAGE_ROWS, ORIGIN,
+    Page, Reference, SCHEMAS, Scope,
 )
 
 
@@ -101,11 +101,25 @@ def validate_capture(cap, expected):
                           m.marker,cap.after.marker,m.total,m.page_sizes,repeats,cap.claims_complete)
 
 
+def _prove_closure(rows, evidence, reference):
+    require(type(reference) is Reference, "prueba-de-cierre-ausente")
+    require((reference.identity, reference.schema, reference.provenance, reference.marker) ==
+            (evidence.expected_identity, evidence.schema, evidence.provenance, evidence.marker_after),
+            "prueba-de-cierre-no-corresponde-a-lectura")
+    schema = SCHEMAS[evidence.schema]
+    require(type(reference.rows) is tuple and len(reference.rows) <= MAX_PAGES * MAX_PAGE_ROWS
+            and all(type(r) is tuple and len(r) == len(schema)
+                    and all(type(v) in (str,int,type(None)) for v in r) for r in reference.rows),
+            "universo-de-referencia-invalido")
+    # Multiconjuntos físicos completos; no basta con un total ni un hash.
+    captured = Counter(tuple(row[k] for k in schema) for row in rows)
+    require(captured == Counter(reference.rows), "universo-de-evidencia-no-cerrado")
+
+
 def _observations(rows, scope):
     histories = defaultdict(list)
     by_stamp = {}
     for raw in rows:
-        require((raw["source"],raw["job_id"]) == (scope.source,scope.job), "fila-fuera-del-alcance")
         require(type(raw["errors"]) is int and raw["errors"] >= 0, "valor-de-metrica-invalido")
         require(type(raw["errors_unit"]) is str and raw["errors_unit"] == "eventos",
                 "unidad-de-metrica-invalida")
@@ -120,17 +134,18 @@ def _observations(rows, scope):
         else:
             by_stamp[key] = raw
             histories[obs.execution].append(obs)
-    require(not any(contradictions(items) for items in histories.values()),
+    relevant = {key: items for key, items in histories.items()
+                if any((o.source,o.job_id) == (scope.source,scope.job) for o in items)}
+    require(not any(contradictions(items) for items in relevant.values()),
             "historia-de-ejecucion-contradictoria")
-    return tuple(obs for key in sorted(histories) for obs in
-                 sorted(histories[key], key=lambda item:item.observed_at))
+    return tuple(obs for key in sorted(relevant) for obs in
+                 sorted(relevant[key], key=lambda item:item.observed_at))
 
 
-def _records(rows, scope, revision):
+def _records(rows, revision):
     seen = {}
     expected, bindings = [], []
     for r in rows:
-        require((r["source"],r["job_id"]) == (scope.source,scope.job), "fila-fuera-del-alcance")
         row = Expected(r["record_id"],r["source"],r["job_id"],
                        instant(r["window_start"],"window_start"),instant(r["window_end"],"window_end"))
         if row.record_id in seen:
@@ -140,13 +155,13 @@ def _records(rows, scope, revision):
         expected.append(row)
         link = (r["linked_source"],r["linked_execution"],r["linked_proposal"])
         if any(x is not None for x in link):
-            require(all(type(x) is str for x in link) and link[0] == scope.source,
+            require(all(type(x) is str for x in link) and link[0] == row.source,
                     "enlace-incompleto-o-ajeno")
             bindings.append(Binding((link[0],link[1]),link[2],row.record_id))
     return tuple(sorted(expected,key=lambda row:row.record_id)), Snapshot(revision,tuple(bindings))
 
 
-def analyze(origin, destination, origin_plan, destination_plan, planned_revision, policy):
+def analyze(origin, destination, origin_plan, destination_plan, planned_revision, policy, *, closure=None):
     """No invoca DP-005 si falla uno de los requisitos de adquisición."""
     source_evidence = dest_evidence = None
     phase = "plan"
@@ -156,13 +171,16 @@ def analyze(origin, destination, origin_plan, destination_plan, planned_revision
                 type(policy) is Policy and origin_plan.scope == destination_plan.scope,
                 "planes-o-politica-incompatibles")
         identifier(planned_revision,"planned_revision")
+        require(type(closure) is Closure, "prueba-de-cierre-ausente")
         phase = "origen"
         o, source_evidence = validate_capture(origin.read(),origin_plan)
         observations = _observations(o,origin_plan.scope)
+        _prove_closure(o,source_evidence,closure.origin)
         phase = "destino"
         d, dest_evidence = validate_capture(destination.read(),destination_plan)
         require(dest_evidence.marker_after == planned_revision,"revision-de-partida-obsoleta")
-        expected, snapshot = _records(d,destination_plan.scope,dest_evidence.marker_after)
+        expected, snapshot = _records(d,dest_evidence.marker_after)
+        _prove_closure(d,dest_evidence,closure.destination)
         phase = "composicion"
         report = review(Case(1,observations,expected,policy,snapshot,planned_revision))
     except ContractError as error:

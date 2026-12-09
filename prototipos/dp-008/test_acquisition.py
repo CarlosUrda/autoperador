@@ -8,9 +8,9 @@ from acquisition import analyze
 from capture_contract import Scope
 from domain import Expected, Metric, Observation, Quality, State
 from acquisition_fixtures import (
-    DESTINATION_PLAN, DESTINATION_REVISION, ORIGIN_PLAN, POLICY, SUCCESS, TARGET, example,
+    DESTINATION_PLAN, DESTINATION_REVISION, ORIGIN_PLAN, POLICY, SUCCESS, TARGET, example, reference,
 )
-from registration_plan import Snapshot
+from registration_plan import Binding, Snapshot
 from review import Case, FindingKind, review
 
 
@@ -23,10 +23,10 @@ class AcquisitionTest(unittest.TestCase):
     def setUp(self):
         self.origin,self.dest = example()
 
-    def run_capture(self, origin=None, dest=None, revision=DESTINATION_REVISION):
+    def run_capture(self, origin=None, dest=None, revision=DESTINATION_REVISION, proof=reference()):
         return analyze(self.origin if origin is None else origin,
                        self.dest if dest is None else dest,
-                       ORIGIN_PLAN,DESTINATION_PLAN,revision,POLICY)
+                       ORIGIN_PLAN,DESTINATION_PLAN,revision,POLICY,closure=proof)
 
     def rejected(self, reason, **kw):
         # Oráculo independiente: una adquisición rechazada ni llama al componente posterior.
@@ -87,12 +87,12 @@ class AcquisitionTest(unittest.TestCase):
             self.assertEqual(result.report.findings[0].kind,FindingKind.PROPOSE_SUCCESS)
 
     def test_empty_covered_is_not_absent(self):
-        res=self.run_capture(origin=self.with_rows(self.origin,()))
+        res=self.run_capture(origin=self.with_rows(self.origin,()),proof=reference(origin_rows=()))
         self.assertEqual(res.status,"revision-en-seco")
         self.assertEqual(res.source_evidence.total_rows,0)
         self.assertFalse(res.report.findings)
         self.assertEqual(res.report.coverage[0].status,"no-observado")
-        res=self.run_capture(dest=self.with_rows(self.dest,()))
+        res=self.run_capture(dest=self.with_rows(self.dest,()),proof=reference(destination_rows=()))
         self.assertEqual(res.report.findings[0].kind,FindingKind.NO_CANDIDATE)
         for k,r in (("origin",self.origin),("dest",self.dest)):
             self.rejected("captura-ausente",**{k:replace(r,snapshot=None)})
@@ -165,7 +165,7 @@ class AcquisitionTest(unittest.TestCase):
                     for p in r.snapshot.pages[::-1])
         perm=replace(r,snapshot=replace(r.snapshot,pages=pages+(pages[0],)))
         d=self.with_rows(self.dest,(TARGET,TARGET))
-        res=self.run_capture(origin=perm,dest=d)
+        res=self.run_capture(origin=perm,dest=d,proof=reference((SUCCESS,SUCCESS),(TARGET,TARGET)))
         self.assertEqual(res.report,self.run_capture().report)
         self.assertEqual(res.source_evidence.total_rows,2)
         self.assertEqual(res.source_evidence.repeated_pages,1)
@@ -176,7 +176,7 @@ class AcquisitionTest(unittest.TestCase):
             (SUCCESS[:-2]+("0","eventos"),"valor-de-metrica-invalido"),
             (SUCCESS[:-2]+(True,"eventos"),"tipo-de-celda-invalido"),
             (SUCCESS[:-2]+(0,"segundos"),"unidad-de-metrica-invalida"),
-            ((SUCCESS[2],*SUCCESS[1:]),"fila-fuera-del-alcance"),
+            ((SUCCESS[2],*SUCCESS[1:]),"universo-de-evidencia-no-cerrado"),
             (SUCCESS[:3]+("sin-fecha",)+SUCCESS[4:],"se requiere texto ISO"),
             (SUCCESS[:5]+("incomplete",)+SUCCESS[6:],"calidad-de-observacion-insuficiente"),
         ):
@@ -196,11 +196,60 @@ class AcquisitionTest(unittest.TestCase):
 
     def test_occupied_candidate_functional_not_acquisition_failure(self):
         occupied=TARGET[:5]+("fuente-ficticia","copia-ajena","b"*64)
-        res=self.run_capture(dest=self.with_rows(self.dest,(occupied,)))
+        res=self.run_capture(dest=self.with_rows(self.dest,(occupied,)),proof=reference(destination_rows=(occupied,)))
         self.assertEqual(res.status,"revision-en-seco")
         self.assertTrue(res.needs_human)
         self.assertEqual([f.kind for f in res.report.findings],[FindingKind.CONFLICT])
         self.assertEqual(res.destination_evidence.total_rows,1)
+
+    def test_no_proof_or_proof_from_different_revision(self):
+        self.rejected("prueba-de-cierre-ausente",proof=None)
+        r=reference()
+        self.rejected("prueba-de-cierre-no-corresponde-a-lectura",
+                      proof=replace(r,destination=replace(r.destination,marker="otra-revision")))
+
+    def test_out_of_job_binding_reproduces_auditor_and_closes_domain(self):
+        item=self.run_capture().report.findings[0]
+        obs,=item.reconciliation.observations
+        record,=item.reconciliation.candidates
+        other=replace(record,record_id="registro-otro-trabajo",job_id="otro-trabajo")
+        prior=Binding(obs.execution,"a"*64,other.record_id)
+        universe=review(Case(1,(obs,),(record,other),POLICY,
+                             Snapshot(DESTINATION_REVISION,(prior,)),DESTINATION_REVISION))
+        self.assertIs(universe.findings[0].kind,FindingKind.CONFLICT)
+        self.assertEqual(universe.findings[0].reason,"execution-already-recorded")
+        other_row=(other.record_id,other.source,other.job_id,*TARGET[3:5],
+                   obs.source,obs.execution_id,prior.proposal_id)
+        proof=reference(destination_rows=(TARGET,other_row))
+        self.rejected("universo-de-evidencia-no-cerrado",proof=proof)
+        result=self.run_capture(dest=self.with_rows(self.dest,(TARGET,other_row)),proof=proof)
+        self.assertEqual(result.report,universe)
+        self.assertTrue(result.needs_human)
+
+    def test_cross_job_observation_reproduces_auditor_and_rejects(self):
+        item=self.run_capture().report.findings[0]
+        obs,=item.reconciliation.observations
+        record,=item.reconciliation.candidates
+        other=replace(obs,job_id="otro-trabajo")
+        universe=review(Case(1,(obs,other),(record,),POLICY,
+                             Snapshot(DESTINATION_REVISION,()),DESTINATION_REVISION))
+        self.assertIs(universe.findings[0].kind,FindingKind.HELD)
+        self.assertIn("job_id",universe.findings[0].reconciliation.reasons)
+        other_row=SUCCESS[:2]+(other.job_id,)+SUCCESS[3:]
+        proof=reference(origin_rows=(SUCCESS,other_row))
+        self.rejected("universo-de-evidencia-no-cerrado",proof=proof)
+        self.rejected("contradictoria",origin=self.with_rows(self.origin,(SUCCESS,other_row)),proof=proof)
+
+    def test_other_job_positive_not_emitted_outside_functional_scope(self):
+        other=SUCCESS[:1]+("copia-otra","otro-trabajo")+SUCCESS[3:]
+        other_record=("registro-otro",TARGET[1],"otro-trabajo",*TARGET[3:])
+        proof=reference((SUCCESS,other),(TARGET,other_record))
+        result=self.run_capture(origin=self.with_rows(self.origin,(SUCCESS,other)),
+                                dest=self.with_rows(self.dest,(TARGET,other_record)),proof=proof)
+        self.assertEqual(result.source_evidence.total_rows,2)
+        self.assertEqual(result.destination_evidence.total_rows,2)
+        self.assertEqual([(i.execution,i.kind) for i in result.report.findings],
+                         [(("fuente-ficticia","copia-01"),FindingKind.PROPOSE_SUCCESS)])
 
     def test_stale_destination_rejected_before_review(self):
         result=self.rejected("revision-de-partida-obsoleta",revision="revision-antigua")

@@ -1,7 +1,7 @@
 """Escenario de laboratorio: planos, manifiestos y páginas expresados por separado."""
 from datetime import timedelta
 
-from capture_contract import (Capture, DESTINATION, ExpectedRead, Manifest, ORIGIN,
+from capture_contract import (Capture, Closure, DESTINATION, ExpectedRead, Manifest, ORIGIN, Reference,
                          Page, RECORD_FIELDS, SOURCE_FIELDS, Scope)
 from domain import Policy
 from readers import FakeExecutionSource, FakeRegisterDestination
@@ -24,3 +24,11 @@ def example():
     b = Manifest("destino-ficticio",DESTINATION,"fixture/destino",SCOPE,DESTINATION_REVISION,1,(1,))
     return (FakeExecutionSource(Capture(True,a,a,(Page(0,a.marker,SOURCE_FIELDS,(SUCCESS,)),),True)),
             FakeRegisterDestination(Capture(True,b,b,(Page(0,b.marker,RECORD_FIELDS,(TARGET,)),),True)))
+
+
+def reference(origin_rows=(SUCCESS,), destination_rows=(TARGET,)):
+    """Datos del oráculo, independientes del manifiesto/páginas que devuelven los lectores."""
+    return Closure(
+        Reference("origen-ficticio",ORIGIN,"fixture/origen","marcador-origen-1",origin_rows),
+        Reference("destino-ficticio",DESTINATION,"fixture/destino",DESTINATION_REVISION,destination_rows),
+    )

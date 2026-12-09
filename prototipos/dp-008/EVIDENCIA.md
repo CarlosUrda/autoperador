@@ -8,3 +8,18 @@
   Serializar los fixtures antes/después comprueba su invariancia; un control
   impide apertura de archivos, sockets y subprocesos durante la revisión.
   No es un aislamiento de producción ni certifica una fuente nativa.
+
+
+## Subsanación DEF-DP008-COBERTURA-DOMINIO
+
+- Admisión: 21:06:55.287 → 21:07:45.388 UTC (50,101 s, mínimo 50 s).
+- 20/20 con cada semilla; 13/13 regresiones DP-005. Se preservan las 16
+  pruebas originales, actualizando el oráculo del alcance.
+- Con la proyección por trabajo, los dos casos de auditoría retenidos
+  antes de invocar DP-005. Con universo completo, el enlace previo
+  fuera de trabajo coincide con el conflicto exacto del oráculo
+  DP-005; la observación contradictoria de otro trabajo se retiene como
+  dato inválido y el oráculo completo devuelve HELD sin propuesta.
+- Controles nuevos: prueba de cierre ausente o de otra revisión y
+  universo completo con otra ejecución elegible que no recibe una
+  propuesta fuera del ámbito solicitado. Cero escrituras.

@@ -9,8 +9,9 @@ aceptación operativa. Aquí no se autoriza ni se aplica una propuesta.
 
 - El **plan esperado** se fija aparte de lo observado: identidad y rol de
   la fuente, versión de esquema, etiqueta de procedencia y alcance.
-  El alcance del fixture es el conjunto completo de filas del trabajo
-  y origen declarados, sin filtros ocultos ni rangos inferidos.
+  El ámbito funcional identifica el origen y trabajo que se van a revisar;
+  **no** es el dominio de evidencia. Un manifiesto veraz por trabajo no
+  acredita que las claves de otro trabajo estén libres.
 - En cada fuente el fixture aporta dos manifiestos de observación,
   antes y después, con identidad, esquema, procedencia, alcance,
   marcador, total físico y tamaños de las páginas numeradas desde 0.
@@ -18,6 +19,18 @@ aceptación operativa. Aquí no se autoriza ni se aplica una propuesta.
   completitud no sustituye al cotejo de esos manifiestos ni a la
   presencia de todas las páginas y filas. Una lectura vacía sólo se
   admite con ambos manifiestos válidos, total cero y sin páginas.
+- **Cierre del dominio.** El banco entrega aparte dos universos completos
+  de referencia, de ejecuciones y del registro, como multiconjuntos físicos
+  de filas con identidad, esquema, procedencia y marcador explícitos. No
+  los construye a partir de lo que devuelven los lectores. Se comparan
+  valores completos, incluidas multiplicidades, no hashes ni una bandera.
+  Sin referencia correspondiente, o si falta cualquier fila del universo,
+  no se llama a DP-005. La selección funcional conserva todas las
+  observaciones de sus ejecuciones por (origen, ejecución), incluso de
+  otro trabajo, para detectar contradicciones. Se entregan todos los
+  candidatos y enlaces del destino porque las unicidades de ejecución,
+  registro y propuesta no se particionan por trabajo. Las ejecuciones
+  ajenas al ámbito funcional no generan propuestas.
 - Esquemas cerrados. Origen: identidad de ejecución y trabajo, instantes
   ISO con zona, estado, calidad y métrica de errores entera en eventos.
   Destino: candidato, origen, trabajo, ventana y enlace previo completo
@@ -44,7 +57,7 @@ aceptación operativa. Aquí no se autoriza ni se aplica una propuesta.
 
 Los manifiestos y marcas son observaciones sintéticas declaradas, no
 hashes inventados ni un método de identidad/revisión real. Se comprueba
-coherencia interna contra un fixture explícito, no autenticidad,
+coherencia contra un universo de referencia explícito del fixture, no autenticidad,
 detección de cambios que un proveedor oculte, instantánea distribuida
 atómica ni vigencia futura. Cualquier aplicación posterior tendría que
 revalidar el destino. No hay acceso real, red, escritura, autorización,
