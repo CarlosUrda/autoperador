@@ -1,5 +1,5 @@
 """Supervisor local superviviente; no persiste un segundo diario."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 import os
 from pathlib import Path
@@ -38,6 +38,8 @@ class Exchange:
     result: Result | None
     detail: str
     child_pid: int | None
+    origin_directory: Path
+    historical_pending: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,26 +139,45 @@ def exchange(directory, prepared, *, timeout=4.0):
     """Ejecuta una sola vez. No interpreta ausencia de respuesta como rollback."""
     if type(prepared) is not Prepared or type(timeout) not in (int, float) or not 0 < timeout <= 10:
         raise ProtocolError("operación o límite externo no admitido")
+    origin = Path(os.path.abspath(directory))
+
+    def uncertain(detail, child_pid=None):
+        return Exchange(prepared, Disposition.UNKNOWN, None, detail, child_pid, origin, True)
+
     try:
-        capture = _capture(_command(directory), prepared.frame, timeout)
+        capture = _capture(_command(origin), prepared.frame, timeout)
     except OSError:
-        return Exchange(prepared, Disposition.UNKNOWN, None, "launch-or-io", None)
+        return uncertain("launch-or-io")
     except subprocess.TimeoutExpired:
-        return Exchange(prepared, Disposition.UNKNOWN, None, "child-cleanup-unconfirmed", None)
+        return uncertain("child-cleanup-unconfirmed")
     if capture.reason is not None or capture.returncode != 0:
         detail = capture.reason or "child-exit"
-        return Exchange(prepared, Disposition.UNKNOWN, None, detail, capture.pid)
+        return uncertain(detail, capture.pid)
     try:
         result = decode_response(capture.stdout, prepared.request)
     except ProtocolError:
-        return Exchange(prepared, Disposition.UNKNOWN, None, "invalid-response", capture.pid)
+        return uncertain("invalid-response", capture.pid)
     disposition = {ResultKind.BUSY: Disposition.BUSY,
                    ResultKind.EXPIRED: Disposition.EXPIRED}.get(result.outcome, Disposition.CONFIRMED)
-    return Exchange(prepared, disposition, result, "valid-response", capture.pid)
+    return Exchange(prepared, disposition, result, "valid-response", capture.pid, origin, False)
 
 
 def reconcile_unknown(directory, previous, *, timeout=4.0):
     """Reenvío explícito; conserva exactamente intento y bytes del supervisor."""
-    if type(previous) is not Exchange or previous.disposition is not Disposition.UNKNOWN:
-        raise ProtocolError("se requiere un resultado incierto anterior")
-    return exchange(directory, previous.prepared, timeout=timeout)
+    if type(previous) is not Exchange or not previous.historical_pending:
+        raise ProtocolError("se requiere un resultado histórico aún incierto")
+    if Path(os.path.abspath(directory)) != previous.origin_directory:
+        return Exchange(previous.prepared, Disposition.UNKNOWN, None, "wrong-local-directory",
+                        None, previous.origin_directory, True)
+    attempt = exchange(previous.origin_directory, previous.prepared, timeout=timeout)
+    # El estado de la consulta no equivale al resultado de la operación anterior.
+    # DP-004D comprueba el identificador real del destino antes de leer el recibo;
+    # un eco de ese identificador en el mensaje no hace esa comprobación.
+    definitive = {
+        ResultKind.APPLIED, ResultKind.NO_CHANGE, ResultKind.REPLAY, ResultKind.STALE,
+        ResultKind.PLAN_MISMATCH, ResultKind.BLOCKED, ResultKind.ATTEMPT_MISMATCH,
+    }
+    if attempt.result is not None and attempt.result.outcome is ResultKind.WRONG_DESTINATION:
+        return replace(attempt, disposition=Disposition.UNKNOWN, historical_pending=True)
+    resolved = attempt.result is not None and attempt.result.outcome in definitive
+    return replace(attempt, historical_pending=not resolved)

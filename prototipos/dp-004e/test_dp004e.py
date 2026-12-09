@@ -231,15 +231,109 @@ class DP004ETest(unittest.TestCase):
         hold = sqlite3.connect(self.directory / "dp-004d-synthetic.sqlite3", autocommit=True)
         try:
             hold.execute("BEGIN IMMEDIATE")
-            self.assert_response(exchange(self.directory, self.prepare()), ResultKind.BUSY,
-                                 Disposition.BUSY)
+            busy = exchange(self.directory, self.prepare())
+            self.assert_response(busy, ResultKind.BUSY, Disposition.BUSY)
+            self.assertFalse(busy.historical_pending)
         finally:
             hold.close()
         result = self.injected(self.prepare(), "expired")
         self.assert_response(result, ResultKind.EXPIRED, Disposition.EXPIRED)
+        self.assertFalse(result.historical_pending)
         with self.assertRaises(ProtocolError):
             reconcile_unknown(self.directory, result)
         self.database(0, 0)
+
+    def after_lost_commit_with_transient_obstacles(self, fixture, count):
+        original = self.prepare("confirmado-sin-respuesta", fixture)
+        lost = self.injected(original, "after-commit")
+        self.assert_unknown(lost, original, "child-exit")
+        first = observe(self.directory)
+        self.database(count, 1)
+        lock = sqlite3.connect(self.directory / "dp-004d-synthetic.sqlite3", autocommit=True)
+        try:
+            lock.execute("BEGIN IMMEDIATE")
+            pending = reconcile_unknown(self.directory, lost)
+        finally:
+            lock.close()
+        self.assert_response(pending, ResultKind.BUSY, Disposition.BUSY)
+        # No se retiene el primer UNKNOWN por separado para continuar.
+        command = (sys.executable, "-B", str(Path(__file__).with_name("fault_child.py")),
+                   str(self.directory), "expired")
+        with patch("supervisor._command", return_value=command):
+            pending = reconcile_unknown(self.directory, pending)
+        self.assert_response(pending, ResultKind.EXPIRED, Disposition.EXPIRED)
+        self.assertIs(pending.prepared, original)
+        self.assertTrue(pending.historical_pending)
+        self.database(count, 1)
+        advanced = self.prepare("avance-posterior", Fixture.TWO, first)
+        later = self.assert_response(exchange(self.directory, advanced), ResultKind.APPLIED)
+        replay = reconcile_unknown(self.directory, pending)
+        got = self.assert_response(replay, ResultKind.REPLAY)
+        self.assertFalse(replay.historical_pending)
+        self.assertIs(replay.prepared.frame, original.frame)
+        self.assertEqual((got.receipt.after_revision, got.current_revision, got.receipt.added),
+                         (first.revision, later.current_revision, count))
+        self.database(2, 2)
+
+    def test_committed_insert_busy_and_expired_keep_history_pending(self):
+        self.after_lost_commit_with_transient_obstacles(Fixture.ONE, 1)
+
+    def test_committed_noop_busy_and_expired_keep_history_pending(self):
+        self.after_lost_commit_with_transient_obstacles(Fixture.EMPTY, 0)
+
+    def test_wrong_directory_and_wrong_database_cannot_resolve_history(self):
+        original = self.prepare("histórico", Fixture.ONE)
+        lost = self.injected(original, "after-commit")
+        first = observe(self.directory)
+        with TemporaryDirectory(prefix="autooperador-ficticio-ajeno-") as other_name:
+            other = Path(other_name)
+            other_before = initialize(other)
+            with patch("supervisor._capture") as capture:
+                pending = reconcile_unknown(other, lost)
+                capture.assert_not_called()
+            self.assertTrue(pending.historical_pending)
+            self.assertEqual(pending.detail, "wrong-local-directory")
+            self.assertIs(pending.prepared, original)
+            self.assertEqual(observe(other), other_before)
+
+            # Simula el directorio correcto apuntando ahora a otro banco.
+            # Las conexiones están cerradas; sólo se intercambian ficheros de prueba.
+            database = self.directory / "dp-004d-synthetic.sqlite3"
+            other_db = other / database.name
+            backup = self.directory / "solo-prueba.original"
+            database.rename(backup)
+            try:
+                other_db.rename(database)
+                try:
+                    pending = reconcile_unknown(self.directory, pending)
+                    self.reaped(pending.child_pid)
+                    self.assertEqual(pending.result.outcome, ResultKind.WRONG_DESTINATION)
+                    self.assertEqual(pending.disposition, Disposition.UNKNOWN)
+                    self.assertTrue(pending.historical_pending)
+                    self.assertIs(pending.prepared.frame, original.frame)
+                finally:
+                    database.rename(other_db)
+            finally:
+                backup.rename(database)
+            self.assertEqual(observe(other), other_before)
+        replay = reconcile_unknown(self.directory, pending)
+        got = self.assert_response(replay, ResultKind.REPLAY)
+        self.assertEqual(got.receipt.after_revision, first.revision)
+        self.assertFalse(replay.historical_pending)
+        self.database(1, 1)
+
+    def test_no_receipt_in_correct_destination_can_end_as_confirmed_stale(self):
+        original = self.prepare("no-confirmado", Fixture.ONE)
+        lost = self.injected(original, "before-commit")
+        self.database(0, 0)
+        self.assert_response(exchange(self.directory, self.prepare("otro", Fixture.TWO)),
+                             ResultKind.APPLIED)
+        resolved = reconcile_unknown(self.directory, lost)
+        got = self.assert_response(resolved, ResultKind.STALE)
+        self.assertIsNone(got.receipt)
+        self.assertFalse(resolved.historical_pending)
+        self.database(2, 1)
+
 
     def test_private_resources_are_removed_after_child_is_reaped(self):
         with TemporaryDirectory(prefix="autooperador-ficticio-limpieza-") as directory:

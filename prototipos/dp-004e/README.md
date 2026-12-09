@@ -60,6 +60,21 @@ es el destino el que revalida el mismo intento. No hay un bucle automático ni
 un diario añadido para restaurar el supervisor tras su propia caída. El timeout
 externo no interrumpe de forma segura una confirmación SQLite en curso.
 
+La disposición del intercambio más reciente y la incertidumbre del intento
+histórico son independientes. Después de un resultado incierto, una consulta
+posterior busy o expired informa de ese impedimento y mantiene
+historical_pending, junto con los mismos bytes. Un primer envío busy o expired
+no genera por sí mismo un historial incierto. El supervisor fija el directorio
+local fuera del mensaje desde el primer envío y rechaza otro directorio antes de
+crear un hijo. Incluso en el mismo directorio, si DP-004D comprueba que la base
+tiene otro identificador, wrong-destination no resuelve el intento anterior; el
+eco del identificador en la respuesta no acredita haber consultado el destino
+correcto. Se puede volver a solicitar explícitamente la reconciliación desde el
+último resultado, sin guardar aparte el primero. Sólo la respuesta definitiva
+del destino correcto resuelve la incertidumbre: puede recuperar el recibo,
+aplicar el mismo intento si no se había confirmado o confirmar un rechazo tras
+consultar si existía un recibo. No añade un nuevo intento ni un bucle automático.
+
 ## Alcance
 
 Sólo procesos locales y datos ficticios. El banco contrasta directamente
