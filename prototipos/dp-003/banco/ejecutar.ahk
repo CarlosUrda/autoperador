@@ -10,11 +10,13 @@
 
 try {
     modo := A_Args.Length ? A_Args[1] : "integral"
-    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones")
-        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones]")
+    if A_Args.Length > 1 || !(modo = "integral" || modo = "contrato" || modo = "sonda" || modo = "regresiones" || modo = "texto-clasico")
+        throw LecturaError("uso", "ejecutar.ahk [integral|contrato|sonda|regresiones|texto-clasico]")
     PruebasModeloDP()
     if modo = "regresiones" || modo = "integral"
         RegresionesDP()
+    if modo = "texto-clasico"
+        EscenarioDP("texto-clasico", "") ; diagnóstico A/B, una lectura con GoldDP
     if modo = "integral" || modo = "sonda" {
         ; Guardas independientes de la disponibilidad de UIA.
         EscenarioDP("incorrecta", "identidad-incorrecta")

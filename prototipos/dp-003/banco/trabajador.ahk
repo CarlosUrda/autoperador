@@ -23,7 +23,7 @@ try {
         DllCall("Kernel32\Sleep", "UInt", 10000)
         throw LecturaError("trabajador-no-interrumpido")
     }
-    selectores := SelectoresDP()
+    selectores := SelectoresDP(modo = "texto-clasico")
     if modo = "sin-patron"
         selectores["texto"] := "Button"
     largo := MuestraDP()
@@ -32,7 +32,7 @@ try {
         if RelojDP() >= fin
             throw LecturaError("tiempo-agotado")
         datos := ContratoLectura.Leer(backend, destino, selectores)
-        if modo != "normal"
+        if modo != "normal" && modo != "texto-clasico"
             throw LecturaError("negativo-devolvio-exito")
         GoldDP(datos, largo)
     }

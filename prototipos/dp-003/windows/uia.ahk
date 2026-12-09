@@ -161,8 +161,40 @@ class LectorUiaDP {
         DllCall("Ole32\CLSIDFromString", "Str", LectorUiaDP.IID[tipo], "Ptr", guid, "HRESULT")
         p := ComValue(13, 0)
         hr := ComCall(14, el, "Int", tipo, "Ptr", guid.Ptr, "Ptr*", p, "Int")
-        ContratoLectura.ComprobarPatron(hr, p.Ptr, tipo)
+        try ContratoLectura.ComprobarPatron(hr, p.Ptr, tipo)
+        catch LecturaError as e {
+            if tipo != 10014
+                throw e
+            ; Todos los datos son metadatos: no incluir nombre de ventana,
+            ; proveedor (puede contener rutas) ni texto. Nunca aceptar por
+            ; el mero anuncio de la propiedad o por el puntero sin tipar.
+            try detalle := this.DiagnosticoText(el, hr, p.Ptr)
+            catch
+                detalle := "10014; tipado=" Format("{:08X}", hr & 0xFFFFFFFF)
+            throw LecturaError(e.Message, detalle)
+        }
         return p
+    }
+
+    static EstadoAnuncioText(hr, vt, valor) {
+        if hr < 0
+            return "hr:" Format("{:08X}", hr & 0xFFFFFFFF)
+        if vt != 11 ; VT_BOOL; no aceptar valor por defecto ni otra VARIANT.
+            return "tipo:" vt
+        return valor = -1 ? "si" : valor = 0 ? "no" : "invalido"
+    }
+
+    DiagnosticoText(el, hr, tipado) {
+        v := Buffer(24, 0)
+        try {
+            hp := ComCall(11, el, "Int", 30040, "Int", 1, "Ptr", v.Ptr, "Int")
+            anuncio := LectorUiaDP.EstadoAnuncioText(hp, NumGet(v, 0, "UShort"), NumGet(v, 8, "Short"))
+        } finally DllCall("OleAut32\VariantClear", "Ptr", v.Ptr, "HRESULT")
+        sinTipo := ComValue(13, 0)
+        hb := ComCall(16, el, "Int", 10014, "Ptr*", sinTipo, "Int")
+        return Format("10014; clase={}; tipo={}; anuncia={}; tipado={:08X}/{}; no-tipado={:08X}/{}",
+            this.Cadena(el, 30), this.Entero(el, 21), anuncio,
+            hr & 0xFFFFFFFF, tipado ? 1 : 0, hb & 0xFFFFFFFF, sinTipo.Ptr ? 1 : 0)
     }
 
     Arbol(el) {

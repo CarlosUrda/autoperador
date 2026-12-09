@@ -19,6 +19,16 @@ Dot no accede al HP. Si el propietario decide hacer el ensayo en ese equipo, ún
 
 Medidas: el supervisor separa el arranque del fixture y el tiempo total de su lector; el trabajador separa su preparación de la lectura + aserciones y registra CPU, conjunto de trabajo y pico. Los errores que devuelven respuesta también dejan pared/CPU/memoria; el ensayo de trabajador bloqueado solo mide pared y confirma terminación. Las 100 iteraciones usan un trabajador y una ventana, sin reiniciar por iteración; el presupuesto total de lectura/arranque del trabajador es 30 s. No usar estos datos como límite de producción ni compararlos causalmente con el perfil nativo de DP-002.
 
+## Incidencia nativa DP-003: Text (10014)
+
+El ensayo Windows x64 del HEAD `df149676e8390fdd049d59e81a032c960aff4c44` llegó al selector Rich Edit, pero no obtuvo Text. No alcanzó `DocumentRange` ni acreditó 100 lecturas. El resultado original no diferenciaba `HRESULT` ni puntero nulo: por sí solo no prueba que `RichEdit20W` nunca exponga Text. El IID, los índices `GetCurrentPatternAs`, `DocumentRange` y `GetText` se cotejaron con el [encabezado de Microsoft](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/UIAutomationClient.h).
+
+La suite integral solicita el proveedor de Microsoft Rich Edit 4.1 (`System32\msftedit.dll` y `RICHEDIT50W`). El fixture acredita clase Unicode y texto completo en su propio proceso antes de anunciar que está listo. La lectura entre procesos sigue exigiendo Text / DocumentRange por UIA y la igualdad completa en cada una de las 100 lecturas. No hay sustitución por Value, MSAA, lectura Win32 entre procesos ni éxito ante ausencia del patrón. El negativo con botón sin Text permanece.
+
+Si falla Text, el trabajador devuelve la clase y el tipo UIA, el anuncio Text sin valores por defecto, y el HRESULT/presencia de puntero de las consultas tipada y sin tipar. La segunda es sólo diagnóstico y nunca habilita una lectura. No imprime texto de los controles, el nombre de la ventana ni la descripción del proveedor, que podría incluir rutas. Sigue bajo el presupuesto y limpieza del supervisor.
+
+Contraste auxiliar opcional: repetir el comando anterior con `$modo='texto-clasico'`. Selecciona sólo `riched20.dll` / `RichEdit20W`, con las mismas guardas y una única lectura con el oráculo completo. No sustituye a `integral`. Si el fixture local falla, investigar carga/clase/texto. Si el fixture pasa y ninguna consulta devuelve Text, investigar disponibilidad del proveedor. Si se anuncia o aparece sin tipar pero falla la consulta tipada, investigar la adquisición de la interfaz. Si Text pasa pero falla la igualdad, no se acredita la lectura. Acreditar aceptación sólo con salida 0, siete negativos y el normal de 100 iteraciones en Windows nativo.
+
 ## Módulos y contrato candidato
 
 | Módulo | Responsabilidad |
@@ -36,7 +46,7 @@ Entrada pública candidata: `ContratoLectura.Leer(backend, destino, selectores)`
 | `SysTreeView32` | `Tree` / `TreeItem`, ControlView, Name y ExpandCollapse | Preorden, texto, padre y profundidad. Una rama colapsada o parcialmente expandida se rechaza. Los DataItem y otras ramas no soportadas generan un error, aunque también haya nodos legibles; no se abre la rama desde el lector. |
 | `SysListView32` en detalles | Grid en contenedor, Value en celdas, PID comprobado | Matriz ordenada y dimensiones, valor vacío distinguido de patrón ausente. |
 | `SysTabControl32` | Tab / TabItem, Name y SelectionItem | Títulos de cabeceras directas en el orden de ControlView y selección 1-based (0 si ninguna). Rechaza grupos de cabeceras, topologías no soportadas, contenedores sin cabeceras y selecciones múltiples; no representa contenidos de páginas. |
-| `RichEdit20W` | Text / DocumentRange | Cadena UTF-16 íntegra dentro del límite. El banco coteja literal salvo equivalencia de fin de línea del proveedor; no normaliza acentos ni caracteres combinantes. |
+| `RICHEDIT50W` (normal), `RichEdit20W` (contraste explícito) | Text / DocumentRange | Cadena UTF-16 íntegra dentro del límite. El banco coteja literal salvo equivalencia de fin de línea del proveedor; no normaliza acentos ni caracteres combinantes. |
 
 En árboles y pestañas solo son auxiliares descartables las barras de desplazamiento fuera de la vista de contenido (con posibles botones terminales también fuera de esa vista) y, dentro de un TreeItem, su imagen o botón auxiliar terminal fuera de la vista de contenido. Los demás tipos o descendientes inesperados se rechazan con `topologia-uia-no-soportada`, sin afirmar una lectura completa. Véanse las estructuras documentadas de [Tree](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-supporttreecontroltype), [TreeItem](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-supporttreeitemcontroltype) y [Tab](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-supporttabcontroltype).
 

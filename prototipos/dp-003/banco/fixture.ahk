@@ -9,8 +9,6 @@ if A_Args.Length != 3 || !RegExMatch(A_Args[1], "^DP-003-\{[0-9A-Fa-f-]{36}\}$")
 try {
     titulo := A_Args[1], modo := A_Args[2], ready := A_Args[3]
     u := UnicodeDP(), largo := MuestraDP()
-    if !DllCall("Kernel32\LoadLibraryW", "Str", A_WinDir "\System32\riched20.dll", "Ptr")
-        throw OSError()
     gui1 := FixtureDP(titulo, modo, u, largo)
     if modo = "cerrada" || modo = "proceso-cerrado"
         gui1.Destroy()
@@ -44,12 +42,32 @@ FixtureDP(titulo, modo, u, largo) {
     if modo = "sin-patron" {
         w.Add("Button", "w410", "Control sin patrón de edición")
     } else if modo != "ausente" {
-        rich := w.Add("Custom", "ClassRichEdit20W +0x4 w410 h90")
+        proveedor := ProveedorTextoDP(modo = "texto-clasico")
+        ; Mantener la DLL cargada mientras viva el fixture. No buscar bibliotecas
+        ; en el proyecto ni en el PATH. Seleccionar explícitamente la clase.
+        if !DllCall("Kernel32\LoadLibraryExW", "Str", proveedor["dll"], "Ptr", 0, "UInt", 0x800, "Ptr")
+            throw Error("dll-sintetica-no-cargada: " proveedor["dll"],, A_LastError)
+        rich := w.Add("Custom", "Class" proveedor["clase"] " +0x4 w410 h90")
+        clase := Buffer(256, 0)
+        if !DllCall("User32\GetClassNameW", "Ptr", rich.Hwnd, "Ptr", clase, "Int", 128, "Int")
+            || StrCompare(StrGet(clase, "UTF-16"), proveedor["clase"], false)
+            || !DllCall("User32\IsWindowUnicode", "Ptr", rich.Hwnd, "Int")
+            throw Error("clase-unicode-del-fixture-no-acreditada")
         spec := Buffer(8, 0)
         NumPut("UInt", 1200, spec, 4)
         if !DllCall("User32\SendMessageW", "Ptr", rich.Hwnd, "UInt", 0x461,
             "Ptr", spec.Ptr, "Ptr", StrPtr(largo), "Ptr")
             throw Error("texto-de-fixture-no-escrito")
+        ; Asegurar que el fixture realmente contiene el texto, antes de UIA.
+        ; EM_GETTEXTEX usa punteros sólo DENTRO del proceso propietario.
+        texto := Buffer(2 * (StrLen(largo) + 2), 0)
+        consulta := Buffer(32, 0) ; GETTEXTEX x64, sin carácter alternativo
+        NumPut("UInt", texto.Size, "UInt", 1, "UInt", 1200, consulta)
+        n := DllCall("User32\SendMessageW", "Ptr", rich.Hwnd, "UInt", 0x45E,
+            "Ptr", consulta.Ptr, "Ptr", texto.Ptr, "Ptr")
+        if n < 1 || n > StrLen(largo)+1 || StrCompare(
+            CanonTextoDP(StrGet(texto, n, "UTF-16")), CanonTextoDP(largo), true)
+            throw Error("texto-local-del-fixture-no-integro")
     }
     ; Ventanas no activadas; evita interferir con foco y permite al proveedor
     ; materializar controles, a diferencia de ocultar toda la ventana.

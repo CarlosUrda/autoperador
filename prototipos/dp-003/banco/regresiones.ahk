@@ -25,7 +25,16 @@ RegresionesDP() {
         ["gold-celda-faltante", () => CasoGoldDP("faltante")],
         ["gold-estructura-extra", () => CasoGoldDP("estructura")],
         ["gold-tipo-celda", () => CasoGoldDP("tipo")],
-        ["gold-estructura-valida", () => CasoGoldDP("valido")]]
+        ["gold-estructura-valida", () => CasoGoldDP("valido")],
+        ["texto-fixture-msftedit-exacto", () => AfirmarDP(ProveedorTextoDP()["dll"] == "msftedit.dll"
+            && SelectoresDP()["texto"] == "RICHEDIT50W", "proveedor-normal")],
+        ["texto-clasico-solo-explicito", () => AfirmarDP(ProveedorTextoDP(true)["dll"] == "riched20.dll"
+            && SelectoresDP(true)["texto"] == "RichEdit20W", "proveedor-clasico")],
+        ["texto-anuncio-variante-booleana", () => AfirmarDP(LectorUiaDP.EstadoAnuncioText(0, 11, -1) == "si"
+            && LectorUiaDP.EstadoAnuncioText(0, 11, 0) == "no"
+            && LectorUiaDP.EstadoAnuncioText(0, 11, 1) == "invalido", "variante-booleana")],
+        ["texto-anuncio-ausente-o-error", () => AfirmarDP(LectorUiaDP.EstadoAnuncioText(0, 13, -1) == "tipo:13"
+            && LectorUiaDP.EstadoAnuncioText(-2147467263, 11, -1) == "hr:80004001", "diagnostico-ausente-o-error")]]
     fallos := 0
     for caso in casos {
         try {

@@ -9,8 +9,14 @@ MuestraDP() {
     return s "⟦fin⟧"
 }
 
-SelectoresDP() => Map("arbol", "SysTreeView32", "tabla", "SysListView32",
-    "pestanas", "SysTabControl32", "texto", "RichEdit20W")
+ProveedorTextoDP(clasico := false) => clasico
+    ? Map("dll", "riched20.dll", "clase", "RichEdit20W")
+    : Map("dll", "msftedit.dll", "clase", "RICHEDIT50W")
+
+SelectoresDP(clasico := false) => Map("arbol", "SysTreeView32", "tabla", "SysListView32",
+    "pestanas", "SysTabControl32", "texto", ProveedorTextoDP(clasico)["clase"])
+
+CanonTextoDP(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
 
 AfirmarDP(prueba, codigo) {
     if !prueba
@@ -62,6 +68,5 @@ GoldDP(r, largo) {
         && p["nombres"][1] == "Resumen " u && p["nombres"][2] == "Detalle " u, "orden-pestanas")
     ; UIA RichEdit puede representar párrafos de otra forma. Normalizar sólo EOL
     ; en la comparación: el resultado conserva literal del proveedor.
-    canon(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
-    AfirmarDP(d["texto"] is String && StrCompare(canon(d["texto"]), canon(largo), true) = 0, "texto-integro")
+    AfirmarDP(d["texto"] is String && StrCompare(CanonTextoDP(d["texto"]), CanonTextoDP(largo), true) = 0, "texto-integro")
 }
