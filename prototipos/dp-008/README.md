@@ -30,7 +30,11 @@ aceptación operativa. Aquí no se autoriza ni se aplica una propuesta.
   otro trabajo, para detectar contradicciones. Se entregan todos los
   candidatos y enlaces del destino porque las unicidades de ejecución,
   registro y propuesta no se particionan por trabajo. Las ejecuciones
-  ajenas al ámbito funcional no generan propuestas.
+  ajenas al ámbito funcional no generan propuestas. La salida declara
+  `coverage_scope` y sólo publica la cobertura de candidatos de ese
+  origen y trabajo. Un registro ajeno queda excluido, no marcado como
+  «no observado»: esta proyección sólo se aplica al informe después de
+  revisar el universo de candidatos y ocupación global.
 - Esquemas cerrados. Origen: identidad de ejecución y trabajo, instantes
   ISO con zona, estado, calidad y métrica de errores entera en eventos.
   Destino: candidato, origen, trabajo, ventana y enlace previo completo

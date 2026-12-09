@@ -1,6 +1,6 @@
 """Contrato cerrado de adquisición ficticia. Ningún efecto, ni siquiera en el fixture."""
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from domain import ContractError, Expected, Policy, identifier
 from reconcile import contradictions
@@ -38,6 +38,7 @@ class Outcome:
     source_evidence: Evidence | None = None
     destination_evidence: Evidence | None = None
     report: Report | None = None
+    coverage_scope: Scope | None = None
 
 
 def require(condition, reason):
@@ -183,6 +184,12 @@ def analyze(origin, destination, origin_plan, destination_plan, planned_revision
         _prove_closure(d,dest_evidence,closure.destination)
         phase = "composicion"
         report = review(Case(1,observations,expected,policy,snapshot,planned_revision))
+        # Limit only published coverage. DP-005 needed every candidate and binding
+        # for conflict decisions; these are not filtered before reviewing.
+        scope = origin_plan.scope
+        coverage = tuple(c for c in report.coverage
+                         if (c.record.source,c.record.job_id) == (scope.source,scope.job))
+        report = replace(report,coverage=coverage)
     except ContractError as error:
         return Outcome("adquisicion-retenida",(f"{phase}: {error}",),True,
                        source_evidence,dest_evidence)
@@ -192,4 +199,4 @@ def analyze(origin, destination, origin_plan, destination_plan, planned_revision
         return Outcome("adquisicion-retenida",(f"{phase}: captura-inaccesible",),True,
                        source_evidence,dest_evidence)
     return Outcome("revision-en-seco",(),any(f.review_human for f in report.findings),
-                   source_evidence,dest_evidence,report)
+                   source_evidence,dest_evidence,report,coverage_scope=scope)

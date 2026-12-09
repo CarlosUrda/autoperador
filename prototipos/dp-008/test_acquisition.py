@@ -223,7 +223,9 @@ class AcquisitionTest(unittest.TestCase):
         proof=reference(destination_rows=(TARGET,other_row))
         self.rejected("universo-de-evidencia-no-cerrado",proof=proof)
         result=self.run_capture(dest=self.with_rows(self.dest,(TARGET,other_row)),proof=proof)
-        self.assertEqual(result.report,universe)
+        self.assertEqual(result.report,replace(universe,coverage=tuple(
+            c for c in universe.coverage if c.record.record_id==record.record_id)))
+        self.assertEqual(result.report.findings,universe.findings)
         self.assertTrue(result.needs_human)
 
     def test_cross_job_observation_reproduces_auditor_and_rejects(self):
@@ -250,6 +252,37 @@ class AcquisitionTest(unittest.TestCase):
         self.assertEqual(result.destination_evidence.total_rows,2)
         self.assertEqual([(i.execution,i.kind) for i in result.report.findings],
                          [(("fuente-ficticia","copia-01"),FindingKind.PROPOSE_SUCCESS)])
+
+    def test_published_coverage_two_jobs_matches_scoped_full_oracle(self):
+        item=self.run_capture().report.findings[0]
+        observation,=item.reconciliation.observations
+        record,=item.reconciliation.candidates
+        other=replace(observation,execution_id="copia-otra",job_id="otro-trabajo")
+        other_record=replace(record,record_id="registro-otro",job_id="otro-trabajo")
+        other_raw=SUCCESS[:1]+(other.execution_id,other.job_id)+SUCCESS[3:]
+        other_record_raw=(other_record.record_id,TARGET[1],other_record.job_id,*TARGET[3:])
+        for have_local in (True,False):
+            with self.subTest(have_local=have_local):
+                rows=(SUCCESS,other_raw) if have_local else (other_raw,)
+                observations=(observation,other) if have_local else (other,)
+                expected=(record,other_record)
+                records=(TARGET,other_record_raw)
+                result=self.run_capture(origin=self.with_rows(self.origin,rows),
+                                        dest=self.with_rows(self.dest,records),
+                                        proof=reference(rows,records))
+                full=review(Case(1,observations,expected,POLICY,Snapshot(DESTINATION_REVISION,()),
+                                 DESTINATION_REVISION))
+                by_record={c.record.record_id:c for c in full.coverage}
+                self.assertEqual(by_record[other_record.record_id].status,"observacion-en-ventana")
+                self.assertEqual(by_record[other_record.record_id].in_window,(other.execution,))
+                self.assertEqual(result.report.coverage,(by_record[record.record_id],))
+                self.assertEqual(result.report.coverage[0].status,
+                                 "observacion-en-ventana" if have_local else "no-observado")
+                self.assertEqual(result.coverage_scope,ORIGIN_PLAN.scope)
+                self.assertEqual(result.destination_evidence.total_rows,2)
+                self.assertNotIn(other.execution,[f.execution for f in result.report.findings])
+                if not have_local:
+                    self.assertFalse(result.report.findings)
 
     def test_stale_destination_rejected_before_review(self):
         result=self.rejected("revision-de-partida-obsoleta",revision="revision-antigua")

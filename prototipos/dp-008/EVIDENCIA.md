@@ -23,3 +23,14 @@
 - Controles nuevos: prueba de cierre ausente o de otra revisión y
   universo completo con otra ejecución elegible que no recibe una
   propuesta fuera del ámbito solicitado. Cero escrituras.
+
+
+## Subsanación DEF-DP008-COBERTURA-INFORME
+
+- Admisión: 21:14:09.105 → 21:14:59.206 UTC (50,101 s, mínimo 50 s).
+- 21/21 con cada semilla; 13/13 regresiones DP-005. La prueba de dos
+  trabajos coteja contra el oráculo DP-005 del universo íntegro: el
+  candidato ajeno con observación en ventana no se publica; el
+  candidato sin observación real dentro del ámbito sigue marcado
+  «no observado». El conflicto de ocupación global y la contradicción
+  entre trabajos permanecen cubiertos por el oráculo anterior.
