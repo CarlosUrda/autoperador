@@ -1,6 +1,6 @@
 # Autooperador — definición del proyecto y arquitectura inicial
 
-Fecha: 2026-12-08. Estado: documento vivo de requisitos, diseño técnico no cerrado.
+Fecha de definición inicial: 2026-12-08. Actualización documental: 2026-12-10. Estado: documento vivo de requisitos, diseño técnico no cerrado.
 
 Este documento consolida la definición conceptual del proyecto. No acredita implementación, instalación, autorización de despliegue ni acceso a sistemas externos. No contiene datos, configuraciones, credenciales ni procedimientos internos de ninguna organización.
 
@@ -28,8 +28,15 @@ flowchart TD
     E --> C[IA local: decisión]
     P --> C
     C --> V[Validación determinista de órdenes y permisos]
-    V --> H[Autorización humana cuando corresponda]
-    H --> X[Ejecutores deterministas]
+    V -->|Válida| H{Autorización según política vigente}
+    V -->|Inválida| Q[Rechazo o retención]
+    H -->|Corrección de parámetros| V
+    H -->|Rechazo o pendiente| Q
+    H -->|Autorización efectiva válida| F[Revalidación de orden y precondiciones]
+    F -->|Vigentes| X[Ejecutores deterministas]
+    F -->|No vigentes| Q
+    Q --> E
+    Q --> R
     X --> S
     X --> E
     E --> R[Persistencia y registro de actividad]
@@ -40,7 +47,7 @@ flowchart TD
     P --> R
 ```
 
-El cerebro interpreta y propone órdenes estructuradas. No necesita conocer el mecanismo técnico concreto con que se materializan. La validación no es una segunda IA: comprueba esquemas, precondiciones, identidad, permisos, configuración, límites y autorización. La respuesta de un ejecutor vuelve al gestor de eventos, permitiendo al cerebro decidir la siguiente actuación.
+El cerebro interpreta y propone órdenes estructuradas. No necesita conocer el mecanismo técnico concreto con que se materializan. La validación no es una segunda IA: comprueba esquemas, precondiciones, identidad, permisos, configuración, límites y autorización. La respuesta de un ejecutor vuelve al gestor de eventos, permitiendo al cerebro decidir la siguiente actuación. Una corrección humana vuelve a la validación y exige autorización correspondiente a los parámetros efectivos; no se ejecuta una orden rechazada, pendiente o que haya perdido alguna precondición. La rama de revalidación representa un requisito lógico, no una garantía de atomicidad entre sistemas externos.
 
 ## 3. Monitorizadores, ejecutores y adaptadores
 
@@ -56,7 +63,7 @@ Un mismo contrato funcional puede disponer de implementaciones alternativas medi
 | Monitorización de alertas | Web autenticada | Adaptador API solo si se habilita y autoriza. |
 | Gestión de incidencias | API HTTP con identidad y permisos del operador cuando esté disponible | Equivalencia funcional con acciones ordinarias permitidas al usuario. |
 | Correo electrónico | Cliente de correo y adaptador autorizado | Método concreto pendiente. |
-| Hojas de cálculo y archivos | Acceso autorizado al sistema de archivos local o compartido | Concurrencia, bloqueo de archivos y preservación de formato por validar. |
+| Hojas de cálculo y archivos | Sesión autorizada de edición del documento local o compartido para las operaciones de actualización | Comprobación y modificación dentro de la misma sesión editable; exclusión efectiva, guardado, preservación de formato y recuperación por validar. |
 | Otros sistemas de supervisión y procedimientos de reinicio | Adaptadores futuros | Fuera de la primera entrega; autorización y controles específicos. |
 
 Esta tabla define capacidades y restricciones de diseño genéricas, no inventaría accesos efectivos de una organización. Un cambio de mecanismo (web a API, por ejemplo) no modifica los contratos consumidos por el cerebro.
@@ -96,7 +103,9 @@ Mantener las configuraciones y procedimientos particulares fuera del repositorio
 
 ## 7. Primera capacidad funcional (identificador provisional DP-001)
 
-Revisión de resultados de copias de seguridad mediante una interfaz de usuario autorizada y registro en una hoja de cálculo. Separar adquisición de datos, normalización, interpretación, persistencia/exportación y tratamiento de errores. Mantener idempotencia para evitar duplicados. El caso inicial consiste en consultar políticas de copia, extraer sus resultados de la interfaz, registrar las que terminan correctamente en la hoja de cálculo y evaluar fallos conforme al procedimiento establecido, con aviso al operador cuando corresponda. No interpretar un resultado desconocido o una lectura incompleta como éxito. Se ha identificado la necesidad de procedimientos condicionales configurables para el tratamiento de fallos. Quedan pendientes la especificación de interfaces, los contratos de datos, la validación con ejemplos sintéticos y la configuración local autorizada. Los procedimientos reales no forman parte del repositorio. El módulo inicial deberá poder ejecutarse y probarse independientemente del cerebro y del servidor completo, mediante un contrato integrable posteriormente.
+Revisión de resultados de copias de seguridad mediante una interfaz de usuario autorizada y registro en una hoja de cálculo. Separar adquisición de datos, normalización, interpretación, persistencia/exportación y tratamiento de errores. Mantener idempotencia para evitar duplicados. El caso inicial consiste en consultar políticas de copia, extraer sus resultados de la interfaz, registrar las que terminan correctamente en la hoja de cálculo y evaluar fallos conforme al procedimiento establecido, con aviso al operador cuando corresponda. No interpretar un resultado desconocido o una lectura incompleta como éxito. Se ha identificado la necesidad de procedimientos condicionales configurables para el tratamiento de fallos. En la definición inicial del 08/12 quedaban pendientes la especificación de interfaces, los contratos de datos, la validación con ejemplos sintéticos y la configuración local autorizada; el estado de los bancos integrados al 10/12 se distingue en §7.2. Los procedimientos reales no forman parte del repositorio. El módulo inicial deberá poder ejecutarse y probarse independientemente del cerebro y del servidor completo, mediante un contrato integrable posteriormente.
+
+Para actualizar un destino documental, adquirir una sesión autorizada que permita editar y guardar; comprobar en esa misma sesión la identidad del documento, su contenido vigente, el dominio de claves y las precondiciones de la operación. La autorización válida corresponde a los parámetros efectivos de la modificación. Una apertura de solo lectura no cumple la tarea ni habilita una escritura posterior basada en esa captura. Mantener la frontera efectiva de edición durante la comprobación, modificación y guardado, conservar fórmulas, formato, metadatos y datos ajenos a la operación, y verificar la persistencia del resultado. Si no se obtiene o se pierde la capacidad de edición, retener la modificación; no forzar el acceso ni sobrescribir. Si el guardado o su respuesta son inciertos, reconciliar el resultado con el mismo identificador de operación y evidencia persistida antes de cualquier nueva actuación, sin reintento automático. La frontera de edición y su cobertura de los escritores efectivos, así como las garantías de persistencia y recuperación, deberán acreditarse para el proveedor elegido; no se presupone un mecanismo de bloqueo, transacción distribuida o recibo atómico. No se autoriza por este requisito ningún acceso o ensayo real.
 
 No almacenar información operativa real ni ejemplos identificables de terceros en el repositorio. Usar ejemplos ficticios para pruebas y documentación.
 
@@ -108,9 +117,20 @@ Prever capacidades de consulta de resultado y métricas, solicitud autorizada de
 
 Las reglas, precedencias, valores y secuencias de navegación específicos se introducirán y validarán localmente por personal autorizado. Los escenarios publicados de prueba serán sintéticos y no reproducirán procedimientos privados. La primera entrega puede limitarse a la adquisición y registro de resultados y a la detección de casos que requieren intervención, sin implementar todavía todas las actuaciones.
 
+### 7.2. Estado de la primera capacidad al 10/12/2026
+
+La prioridad original DP-001 se mantiene como objetivo funcional. A la fecha de actualización, el corte de `main` [759966e0c8a2](https://github.com/CarlosUrda/autoperador/tree/759966e0c8a2ee57ffa51275f9304f21f1327cd3) contiene bancos sintéticos integrados que desarrollan partes de sus contratos:
+
+- [DP-005](https://github.com/CarlosUrda/autoperador/blob/759966e0c8a2ee57ffa51275f9304f21f1327cd3/prototipos/dp-005/README.md) (PR #19): revisión funcional en seco; una propuesta de éxito no es una escritura ni una reserva de destino.
+- [DP-006](https://github.com/CarlosUrda/autoperador/blob/759966e0c8a2ee57ffa51275f9304f21f1327cd3/prototipos/dp-006/README.md) (PR #21): aplicación supervisada con autorización individual en un banco sintético en memoria.
+- [DP-007](https://github.com/CarlosUrda/autoperador/blob/759966e0c8a2ee57ffa51275f9304f21f1327cd3/prototipos/dp-007/README.md) (PR #23): registro y recibo duraderos en un banco SQLite local de laboratorio, bajo su frontera transaccional y sus supuestos explícitos. No acredita un documento compartido real.
+- [DP-008](https://github.com/CarlosUrda/autoperador/blob/759966e0c8a2ee57ffa51275f9304f21f1327cd3/prototipos/dp-008/README.md) (PR #25): adquisición y validación en seco de fuentes ficticias con universos de referencia; no acredita autenticidad, cobertura ni revisión autoritativa de proveedores reales, ni integra la aplicación de DP-007.
+
+Estos bancos acreditan únicamente su alcance sintético documentado. Quedan pendientes la adquisición nativa y la comprobación de identidad, cobertura y estabilidad de fuentes reales; la validación del destino y de la sesión editable con un mecanismo autorizado; y la composición verificable entre la evidencia adquirida y la operación autorizada. DP-003 permanece como banco parcial de investigación, con sus límites consignados en [el expediente de cierre](https://github.com/CarlosUrda/autoperador/blob/759966e0c8a2ee57ffa51275f9304f21f1327cd3/prototipos/dp-003/CIERRE-INVESTIGACION.md). No se declara DP-001 operativa ni se autoriza producción por la integración de los prototipos.
+
 ## 8. Propuestas técnicas pendientes de validación
 
-- Python 3.13 como entorno objetivo inicial a validar; pywinauto (backends win32/UIA) como candidato para automatización estructurada de escritorio, AutoHotkey como alternativa o complemento si los controles no son accesibles. Confirmar compatibilidad de dependencias y versión de AutoHotkey. Automatización web con Playwright como candidato, cliente HTTP para APIs autorizadas; no presupone instalación ni acceso. Evaluar openpyxl o integración autorizada con el editor de hojas de cálculo según formato y uso compartido.
+- Python 3.13 como entorno objetivo inicial a validar; pywinauto (backends win32/UIA) como candidato para automatización estructurada de escritorio, AutoHotkey como alternativa o complemento si los controles no son accesibles. Confirmar compatibilidad de dependencias y versión de AutoHotkey. Automatización web con Playwright como candidato, cliente HTTP para APIs autorizadas; no presupone instalación ni acceso. Evaluar openpyxl o integración autorizada con el editor de hojas de cálculo según formato y uso compartido, como candidatos no seleccionados. La posibilidad de leer o modificar un fichero por una biblioteca no acredita por sí sola la sesión editable ni la exclusión, preservación y guardado exigidos en §7; descartar para la escritura cualquier vía que no demuestre esas garantías.
 - Monolito modular con procesos separados cuando las exigencias de ejecución lo justifiquen. Evaluar SQLite, FastAPI y pytest como candidatos, sin imponerlos antes del diseño detallado. Evaluar integración de hojas de cálculo y mecanismo de servicio de Windows. Considerar entorno de desarrollo Windows para comprobar adaptadores de escritorio, además del desarrollo personal Linux.
 - Separar el servicio central, disponible desde el arranque, del contexto interactivo necesario para automatización gráfica. No usar mecanismos que eludan restricciones de sesión.
 - Seleccionar modelo de IA local y motor de inferencia tras verificar hardware, requisitos, seguridad y licencias.
@@ -123,7 +143,7 @@ Las reglas, precedencias, valores y secuencias de navegación específicos se in
 - Definir alcance de monitorización sin sesión interactiva, disponibilidad de escritorio, identidad de ejecución y comportamiento ante bloqueo, desconexión o relevo.
 - Formalizar el registro central de tareas y capacidades, disparadores por evento y tiempo, planificación, estados, alarmas, telemetría y supervisión; no anticipar el diseño de telemetría antes de recoger los requisitos del propietario.
 - Definir tratamiento de fallos, confirmación de actuaciones, operaciones inciertas, exclusión de duplicados y coordinación de operadores. Probar primero en simulación; realizar validaciones reales mínimas durante tareas ordinarias autorizadas.
-- Prioridad inmediata: especificar y validar DP-001. Posponer la implementación del cerebro y la plataforma completa, las demás integraciones y la automatización de reinicios hasta sus fases correspondientes.
+- Prioridad histórica (08/12): especificar y validar DP-001. Estado al 10/12: bancos sintéticos integrados según §7.2, aún sin aceptación operativa. Continuar por las brechas concretas de adquisición, destino editable y composición verificable, con ensayos separados y autorizados cuando proceda. Posponer la implementación del cerebro y la plataforma completa, las demás integraciones y la automatización de reinicios hasta sus fases correspondientes.
 
 ## 10. Continuidad del diseño
 
