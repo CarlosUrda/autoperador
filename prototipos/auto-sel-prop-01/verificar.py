@@ -78,6 +78,50 @@ class Paquete(unittest.TestCase):
         self.assertIn("dialogo-cerrado", self.source("lector.ahk"))
 
 
+    def patron_temporal(self):
+        src = self.source("comun.ahk")
+        found = re.findall(r'RegExMatch\(instante, "D\)([^"]+)"\)', src)
+        self.assertEqual(len(found), 1)
+        return re.compile(found[0])
+
+    def test_horas_con_oraculo_aritmetico(self):
+        pattern = self.patron_temporal()
+        for hour in range(100):
+            value = f"2030-01-02T{hour:02d}:00:00Z"
+            self.assertEqual(bool(pattern.fullmatch(value)), hour <= 23, value)
+
+    def test_offsets_con_oraculo_aritmetico(self):
+        pattern = self.patron_temporal()
+        for sign in "+-":
+            for hour in range(16):
+                for minute in range(61):
+                    value = f"2030-01-02T12:34:56{sign}{hour:02d}:{minute:02d}"
+                    valid = minute <= 59 and (hour * 60 + minute <= 840)
+                    valid &= (sign, hour, minute) != ("-", 0, 0)
+                    self.assertEqual(bool(pattern.fullmatch(value)), valid, value)
+
+    def test_fronteras_y_rechazo_antes_de_publicar(self):
+        pattern = self.patron_temporal()
+        for stamp in ("2030-01-02T00:00:00Z", "2030-01-02T23:59:59+14:00",
+                      "2030-01-02T23:59:59-14:00", "2030-01-02T01:00:00+01:00",
+                      "2030-01-02T01:00:00+00:00"):
+            self.assertIsNotNone(pattern.fullmatch(stamp), stamp)
+        for stamp in ("2030-01-02T24:00:00Z", "2030-01-02T29:00:00Z",
+                      "2030-01-02T01:00:00+14:59", "2030-01-02T01:00:00-14:01",
+                      "2030-01-02T01:00:00-00:00", "2030-01-02T01:00:00",
+                      "2030-01-02T01:60:00Z", "2030-01-02T01:59:60Z",
+                      "2030-01-03T01:00:00Z", "2030-01-02T01:00:00Z\n"):
+            self.assertIsNone(pattern.fullmatch(stamp), stamp)
+        source = self.source("comun.ahk")
+        guard = source.index('throw LecturaError("tiempo-sin-zona-o-invalido")')
+        self.assertLess(source.index("for instante in tiempos"), guard)
+        self.assertLess(guard, source.index("return d[4]"))
+        worker = self.source("lector.ahk")
+        self.assertLess(worker.index("valor := ResultadoSP"),
+                        worker.index('EscribirSP(dir, "resultado", "ok|" valor)'))
+        self.assertIn('EscribirSP(dir, "resultado", e.Message)', worker)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--emitir-manifiesto"]:
         for name in FILES:

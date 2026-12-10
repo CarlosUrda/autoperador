@@ -64,7 +64,7 @@ ResultadoSP(token, seleccion0, detalle0, detalle1, seleccion1) {
     if tiempos.Length != 2
         throw LecturaError("formato-tiempo")
     for instante in tiempos
-        if !RegExMatch(instante, "D)^2030-01-02T[0-2][0-9]:[0-5][0-9]:[0-5][0-9](Z|[+-](0[0-9]|1[0-4]):[0-5][0-9])$")
+        if !RegExMatch(instante, "D)^2030-01-02T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:Z|(?!-00:00)[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))$")
             throw LecturaError("tiempo-sin-zona-o-invalido")
     return d[4] "|" d[5] "|" d[6] "|" d[7] "|" d[8] "|" d[9]
 }

@@ -23,6 +23,8 @@ El manifiesto SHA-256 enumera exactamente las fuentes y referencias necesarias, 
 | 7 | Cierre del diálogo tras la primera lectura | Cierre, distinto de timeout |
 | 8 | El supervisor no libera la barrera, tras recibir evidencia de primera lectura | Timeout controlado, cierre del HANDLE propio con salida 124 y ningún resultado del lector |
 
+Dominio temporal del fixture: fecha literal 2030-01-02, hora 00–23, minutos y segundos 00–59, y zona explícita Z o un desplazamiento numérico entre −14:00 y +14:00. Los extremos sólo admiten minutos 00. Se excluye −00:00 porque no acredita un desplazamiento local conocido; +00:00 y Z sí se admiten. No es un validador general de calendarios, zonas IANA ni segundos intercalares. Una discrepancia temporal impide emitir el registro antes de que el lector escriba el resultado.
+
 El caso 8 no es un bloqueo COM reproducido. Dos lecturas iguales no certifican por sí solas una instantánea: el fixture cooperativo exige un sello que cubre todas las transiciones y un valor inmutable por generación. No extrapolar a proveedores sin esas propiedades.
 
 ## Precondiciones de una ejecución futura
@@ -35,4 +37,4 @@ La entrada del supervisor exige el argumento literal de confirmación, que es s�
 
 ## Verificación en desarrollo
 
-Cotejo portable: python3 prototipos/auto-sel-prop-01/verificar.py. Cinco controles de integridad estática: manifiesto, blobs, dependencias/separación del oráculo, guardas declaradas y forma de la matriz. No son pruebas de sintaxis AHK, ni pruebas funcionales, ni ejecución de Windows. Sin resultados nativos en esta entrega.
+Cotejo portable: python3 prototipos/auto-sel-prop-01/verificar.py. Ocho controles portables: los cinco de integridad estática originales y tres controles focales del dominio temporal (horas y offsets contrastados con oráculo aritmético; límites y orden de rechazo antes de publicar). Se usa el patrón literal de comun.ahk en el motor de Python y se inspecciona el flujo del lector; no se ejecuta ResultadoSP ni se acredita sintaxis AHK o Windows. Sin resultados nativos en esta entrega.
